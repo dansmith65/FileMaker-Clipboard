@@ -1,0 +1,350 @@
+// Tests the command line end to end, through the real Windows clipboard, against Convert-FMClip.ps1.
+//
+// Usage: node test/clipboard-e2e.js
+//
+// It replaces what is on the clipboard many times. At the end it puts back the text that was on
+// the clipboard, but nothing else: copy anything else you want to keep somewhere first.
+//
+// It checks that:
+// - Converting text to FileMaker objects gives the same bytes as Convert-FMClip.ps1, and converting
+//   FileMaker objects to text gives the same text, with each indent setting.
+// - Indented text converts back to the same FileMaker data.
+// - Only the kept formats stay on the clipboard, in order and byte for byte, and Windows makes
+//   the formats it can from them.
+// - The commands, and their errors, work.
+// - It waits while another program has the clipboard open, and gives up after about a second.
+//
+// It runs the command line with the Node.js that runs this test: run it with each version to test.
+// It needs Windows PowerShell, and a clone of FileMaker-PowerShell-Clipboard: reference.js says how
+// to set up test/config.local.json. It runs the clone's Convert-FMClip.ps1.
+
+import { spawn, spawnSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+	CF_BITMAP, CF_DIB, CF_TEXT, CF_UNICODETEXT,
+	hasFormat, listFormats, readClipboard, registerFormat, writeClipboard,
+} from '../src/win32-clipboard.js';
+import { findConvertFMClip, runPowerShell, testEnvironment } from './reference.js';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const cli = path.join(root, 'bin', 'fmclip.js');
+
+// Before touching the clipboard: this exits if test/config.local.json isn't set up.
+const convertFMClipPath = findConvertFMClip();
+
+const CASES = [
+	{
+		format: 'Mac-XMSS',
+		xml: '<fmxmlsnippet type="FMObjectList">\r\n'
+			+ '\t<Step enable="True" id="89" name="# (comment)">\r\n'
+			+ '\t\t<Text>line 1&#13;line 2 ¶ é 中 😀</Text>\r\n'
+			+ '\t</Step>\r\n'
+			+ '\t<Step enable="True" id="141" name="Set Variable">\r\n'
+			+ '\t\t<Value><Calculation><![CDATA[Let ( [\r\n\t~a = "¶" ] ;\r\n\t~a )]]></Calculation></Value>\r\n'
+			+ '\t\t<Name>$x</Name>\r\n'
+			+ '\t</Step>\r\n'
+			+ '</fmxmlsnippet>',
+	},
+	{
+		format: 'Mac-XML2',
+		xml: '<fmxmlsnippet type="LayoutObjectList"><Layout enclosingRectTop="0">'
+			+ '<Object type="Text" name="a&#10;b"><Text>x</Text></Object></Layout></fmxmlsnippet>',
+	},
+	{
+		format: 'Mac-XMSC',
+		xml: '<?xml version="1.0" encoding="UTF-8"?><fmxmlsnippet type="FMObjectList">'
+			+ '<Group id="1" name="Folder"><Script id="2" name="S"/></Group></fmxmlsnippet>',
+	},
+];
+const STEP_XML = CASES[0].xml;
+
+let failures = 0;
+const savedText = await getText();
+console.log('This test replaces the clipboard. At the end, it puts back only the text that was on it.');
+
+try {
+	await testMatchesPowerShell();
+	await testKeptFormats();
+	await testCommands();
+	await testClipboardHeldByAnotherProgram();
+}
+finally {
+	if (savedText !== null) {
+		await setText(savedText);
+	}
+	console.log(`\n${failures === 0 ? 'All passed' : `${failures} failed`}.`
+		+ ` ${savedText !== null ? 'The clipboard text was put back.' : 'The clipboard had no text to put back.'}`);
+	process.exitCode = failures > 0 ? 1 : 0;
+}
+
+async function testMatchesPowerShell() {
+	for (const { format, xml } of CASES) {
+		console.log(`\n== Same results as PowerShell: ${format}`);
+		const id = registerFormat(format);
+
+		// Text to FileMaker objects, in PowerShell and then in Node, from the same clipboard text.
+		// Convert-FMClip.ps1 converts this way because the clipboard has no FileMaker objects.
+		await setText(xml);
+		let result = convertFMClip();
+		check('Convert-FMClip.ps1 converts the text to FileMaker objects', result.status === 0, result.stderr.trim());
+		const expected = await getData(id);
+		const keptByPowerShell = await getText();
+		await setText(xml);
+		result = fmclip('to-fm');
+		check('to-fm runs', result.status === 0 && result.stdout.trim() !== '', result.stderr.trim());
+		const actual = await getData(id);
+		check(`to-fm data matches PowerShell's byte for byte (${actual && actual.length} bytes)`,
+			!!expected && !!actual && expected.equals(actual),
+			expected && actual ? `PowerShell ${preview(fmXml(expected))}\n        Node       ${preview(fmXml(actual))}` : 'missing data');
+		check('the length prefix is the UTF-8 byte count', !!actual && actual.readUInt32LE(0) === actual.length - 4);
+		check('to-fm keeps the clipboard text', (await getText()) === xml && keptByPowerShell === xml);
+		const names = await formatNames();
+		check(`to-fm leaves only the FileMaker format and text: ${names.join(', ')}`,
+			names.every((name) => name === format || ['CF_UNICODETEXT', 'CF_TEXT', 'CF_OEMTEXT', 'CF_LOCALE'].includes(name)));
+
+		// FileMaker objects to text, each time from the same clipboard with only FileMaker's data.
+		const styles = [
+			['indented with a tab', { prettyPrint: true, indentChar: 'tab', indentation: 1 }, ['to-text']],
+			['indented with 2 spaces', { prettyPrint: true, indentChar: 'space', indentation: 2 },
+				['to-text', '--indent-char', 'space', '--indentation', '2']],
+			['not indented', { prettyPrint: false }, ['to-text', '--pretty-print', 'false']],
+		];
+		for (const [label, settings, args] of styles) {
+			await writeClipboard([[id, actual]]);
+			const byPowerShell = convertFMClip(settings);
+			const expectedText = await getText();
+			await writeClipboard([[id, actual]]);
+			result = fmclip(...args);
+			const actualText = await getText();
+			check(`to-text ${label}: same text as Convert-FMClip.ps1`,
+				byPowerShell.status === 0 && result.status === 0 && expectedText !== null && expectedText === actualText,
+				`PowerShell ${byPowerShell.status === 0 ? preview(expectedText) : `failed: ${byPowerShell.stderr.trim()}`}`
+				+ `\n        Node       ${preview(actualText)}`);
+			const after = await getData(id);
+			check(`to-text ${label}: FileMaker data unchanged`, !!after && after.equals(actual));
+		}
+
+		await writeClipboard([[id, actual]]);
+		fmclip('to-text');
+		await setText(await getText());
+		fmclip('to-fm');
+		const roundTrip = await getData(id);
+		check('indented text converts back to the same FileMaker data', !!roundTrip && roundTrip.equals(actual));
+	}
+}
+
+async function testKeptFormats() {
+	console.log('\n== Kept formats');
+	const ids = {
+		step: registerFormat('Mac-XMSS'),
+		valueList: registerFormat('Mac-XMVL'),
+		dotnet: registerFormat('System.String'),
+		html: registerFormat('HTML Format'),
+	};
+	// A 1 by 1 pixel, 24-bit picture, so Windows can make CF_BITMAP from it.
+	const dib = Buffer.alloc(44);
+	dib.writeUInt32LE(40, 0);
+	dib.writeInt32LE(1, 4);
+	dib.writeInt32LE(1, 8);
+	dib.writeUInt16LE(1, 12);
+	dib.writeUInt16LE(24, 14);
+	dib.writeUInt32LE(4, 20);
+	dib[40] = 0xff;
+	const dotnet = Buffer.from('pretend .NET text from FileMaker');
+	const html = Buffer.from('Version:0.9\r\nStartHTML:0\r\n<b>old</b>\0');
+	const keptOrder = 'Mac-XMSS,CF_UNICODETEXT,CF_DIB,System.String';
+
+	await writeClipboard([
+		[ids.step, fmData(STEP_XML)], [ids.html, html], [CF_TEXT, Buffer.from('old ANSI text\0', 'latin1')],
+		[CF_UNICODETEXT, text('old text')], [CF_DIB, dib], [ids.dotnet, dotnet],
+	]);
+	let result = fmclip('to-text');
+	check('to-text runs', result.status === 0, result.stderr.trim());
+	let data = await readClipboard([ids.step, CF_DIB, ids.dotnet, CF_TEXT]);
+	let names = await formatNames();
+	check(`to-text writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 4).join() === keptOrder);
+	check('to-text removes HTML Format', !names.includes('HTML Format'));
+	check('to-text keeps the FileMaker data, CF_DIB and System.String byte for byte',
+		startsWith(data.get(ids.step), fmData(STEP_XML)) && startsWith(data.get(CF_DIB), dib)
+		&& startsWith(data.get(ids.dotnet), dotnet));
+	const xml = await getText();
+	const ansi = data.has(CF_TEXT) ? data.get(CF_TEXT).toString('latin1').split('\0')[0] : '';
+	// ANSI can't hold 中 or 😀, so only the start is compared.
+	check('to-text writes the XML, and Windows makes CF_TEXT from it, not from the old text',
+		xml !== null && xml.startsWith('<?xml') && ansi.startsWith(xml.slice(0, 60)) && !ansi.includes('old'), preview(ansi));
+	check('Windows offers CF_BITMAP, made from CF_DIB', hasFormat(CF_BITMAP));
+
+	await writeClipboard([
+		[ids.valueList, fmData('<a/>')], [ids.html, html],
+		[CF_UNICODETEXT, text(STEP_XML)], [CF_DIB, dib], [ids.dotnet, dotnet],
+	]);
+	result = fmclip('to-fm');
+	check('to-fm runs', result.status === 0, result.stderr.trim());
+	data = await readClipboard([CF_DIB, ids.dotnet]);
+	names = await formatNames();
+	check(`to-fm writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 4).join() === keptOrder);
+	check('to-fm removes HTML Format and the old FileMaker format', !names.includes('HTML Format') && !names.includes('Mac-XMVL'));
+	check('to-fm keeps the text, CF_DIB and System.String byte for byte',
+		(await getText()) === STEP_XML && startsWith(data.get(CF_DIB), dib) && startsWith(data.get(ids.dotnet), dotnet));
+
+	result = fmclip('formats');
+	check('formats says what converting does with each format',
+		/CF_DIB\s+kept: picture/.test(result.stdout)
+		&& /CF_BITMAP\s+made by Windows from CF_DIB/.test(result.stdout)
+		&& /System\.String\s+kept: text for \.NET programs/.test(result.stdout),
+		result.stdout);
+}
+
+async function testCommands() {
+	console.log('\n== Commands and errors');
+	await writeClipboard([[registerFormat('Mac-XMSS'), fmData('<a/>')]]);
+	let result = fmclip();
+	check('with no command, converts FileMaker objects to text',
+		result.status === 0 && result.stdout.trim() === 'Step' && (await getText()) !== null, result.stderr);
+
+	await setText(STEP_XML);
+	result = fmclip();
+	check('with no command, converts text to FileMaker objects',
+		result.status === 0 && result.stdout.trim() === 'Step' && (await getData(registerFormat('Mac-XMSS'))) !== null, result.stderr);
+
+	await setText('Set Variable [ $x ; Value: 1 ]');
+	result = fmclip();
+	check(`text that isn't XML fails with a message: ${result.stderr.trim()}`,
+		result.status === 1 && /not valid XML/.test(result.stderr));
+
+	await setText('<fmxmlsnippet type="FMObjectList"><Unknown/></fmxmlsnippet>');
+	result = fmclip('to-fm');
+	check(`an unsupported type fails: ${result.stderr.trim()}`,
+		result.status === 1 && /type Unknown are not supported/.test(result.stderr));
+
+	result = fmclip('to-text');
+	check(`to-text without FileMaker objects fails: ${result.stderr.trim()}`,
+		result.status === 1 && /does not contain any FileMaker objects/.test(result.stderr));
+
+	result = fmclip('to-text', '--indent-char', 'x');
+	check(`a bad option fails: ${result.stderr.trim()}`, result.status === 1);
+
+	result = fmclip('formats');
+	check('formats lists the clipboard',
+		result.status === 0 && /CF_UNICODETEXT\s+kept: text/.test(result.stdout) && /CF_TEXT\s+made by Windows/.test(result.stdout),
+		result.stdout);
+}
+
+async function testClipboardHeldByAnotherProgram() {
+	console.log('\n== Another program holding the clipboard');
+	// Windows only keeps two programs from opening the clipboard at once if one of them uses a
+	// window, so test both kinds of program.
+	for (const withWindow of [true, false]) {
+		const kind = withWindow ? 'with a window' : 'without a window';
+		await setText(STEP_XML);
+
+		let holder = await holdClipboard(400, withWindow);
+		let started = Date.now();
+		let result = fmclip('to-fm');
+		check(`held ${kind} for 0.4 s: waits, then converts (${Date.now() - started} ms)`, result.status === 0, result.stderr);
+		await holder.exited;
+
+		holder = await holdClipboard(3000, withWindow);
+		started = Date.now();
+		result = fmclip('to-fm');
+		check(`held ${kind} for 3 s: gives up after about 1 s (${Date.now() - started} ms): ${result.stderr.trim()}`,
+			result.status === 1 && /Could not open the clipboard/.test(result.stderr));
+		await holder.exited;
+	}
+}
+
+// Opens the clipboard in another process, with or without a window, for ms milliseconds. Resolves
+// once it is open, with { exited }: a promise that resolves when that process exits. (Resolving
+// with that promise itself would wait for it.)
+function holdClipboard(ms, withWindow) {
+	const child = spawn(process.execPath, ['--input-type=module', '-e', `
+		import koffi from 'koffi';
+		const user32 = koffi.load('user32.dll');
+		const OpenClipboard = user32.func('int __stdcall OpenClipboard(void *owner)');
+		const CloseClipboard = user32.func('int __stdcall CloseClipboard()');
+		const CreateWindowExW = user32.func('void * __stdcall CreateWindowExW(uint32_t exStyle, str16 className, str16 windowName, uint32_t style, int x, int y, int width, int height, void *parent, void *menu, void *instance, void *param)');
+		const window = ${withWindow} ? CreateWindowExW(0, 'STATIC', null, 0, 0, 0, 0, 0, null, null, null, null) : null;
+		if (!OpenClipboard(window)) {
+			process.exit(2);
+		}
+		console.log('open');
+		setTimeout(() => {
+			CloseClipboard();
+			process.exit(0);
+		}, ${ms});
+	`], { cwd: root, stdio: ['ignore', 'pipe', 'inherit'] });
+	const exited = new Promise((resolve) => child.once('exit', resolve));
+	return new Promise((resolve, reject) => {
+		child.stdout.once('data', () => resolve({ exited }));
+		child.once('exit', (code) => reject(new Error(`The process holding the clipboard exited with code ${code}.`)));
+	});
+}
+
+function check(label, ok, detail = '') {
+	if (!ok) {
+		failures++;
+	}
+	console.log(`${ok ? 'ok  ' : 'FAIL'}  ${label}${!ok && detail ? `\n        ${detail}` : ''}`);
+}
+
+// Runs Convert-FMClip.ps1, which converts whichever way the clipboard needs. Its Convert-FMClip.*
+// environment variables override its parameters, so they carry the settings.
+function convertFMClip({ prettyPrint = true, indentChar = 'tab', indentation = 1 } = {}) {
+	return runPowerShell(
+		'try { & $env:FMCLIP_CONVERT_FMCLIP } catch { [Console]::Error.WriteLine($_.Exception.Message); exit 1 }\r\n\r\n',
+		{
+			FMCLIP_CONVERT_FMCLIP: convertFMClipPath,
+			'Convert-FMClip.prettyPrint': prettyPrint ? 'True' : 'False',
+			'Convert-FMClip.prettyPrintChar': indentChar,
+			'Convert-FMClip.prettyPrintIndentation': String(indentation),
+		});
+}
+
+// Runs fmclip without the Convert-FMClip.* settings, so that its defaults are tested.
+function fmclip(...args) {
+	return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: testEnvironment() });
+}
+
+function text(value) {
+	return Buffer.from(value + '\0', 'utf16le');
+}
+
+function setText(value) {
+	return writeClipboard([[CF_UNICODETEXT, text(value)]]);
+}
+
+async function getText() {
+	const bytes = (await readClipboard([CF_UNICODETEXT])).get(CF_UNICODETEXT);
+	return bytes ? bytes.toString('utf16le').split('\0')[0] : null;
+}
+
+async function getData(id) {
+	return (await readClipboard([id])).get(id) || null;
+}
+
+async function formatNames() {
+	return (await listFormats()).map((format) => format.name);
+}
+
+// FileMaker's data on Windows: a 4-byte little-endian length, then that many bytes of UTF-8 XML.
+function fmData(xml) {
+	const bytes = Buffer.from(xml, 'utf8');
+	const data = Buffer.alloc(4 + bytes.length);
+	data.writeUInt32LE(bytes.length, 0);
+	bytes.copy(data, 4);
+	return data;
+}
+
+function fmXml(data) {
+	return data.toString('utf8', 4, 4 + data.readUInt32LE(0));
+}
+
+// Windows can round the size of clipboard data up, so compare only the bytes that were written.
+function startsWith(actual, expected) {
+	return !!actual && actual.length >= expected.length && actual.subarray(0, expected.length).equals(expected);
+}
+
+function preview(value) {
+	return JSON.stringify(value).slice(0, 100);
+}

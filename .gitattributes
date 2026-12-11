@@ -1,0 +1,4 @@
+* text=auto
+
+# XML files are test data: keep their bytes exactly, including CR and CRLF line breaks.
+*.xml -text

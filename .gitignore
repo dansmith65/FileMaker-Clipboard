@@ -1,0 +1,7 @@
+node_modules/
+
+# Where the tests find the projects they compare against: see test/config.example.json.
+test/config.local.json
+
+# Notes for Claude Code: local only.
+CLAUDE.local.md
