@@ -2,6 +2,19 @@
 
 The macOS code was written on Windows on 2026-12-11, from [FmClipTools](https://github.com/DanShockley/FmClipTools)' `Scripts/fmObjectTranslator.applescript` (version 4.1.6), and **has never run on a Mac**. Its JavaScript logic was checked on Windows against a fake pasteboard; `osascript` has never run it. This file says how it works and what to check. Record what you find in the "Findings" section at the end, and remove this file once macOS works.
 
+## Rules for whoever does the testing
+
+These apply to a person or to Claude Code. To start in Claude Code, check out the `dev` branch, open the repo folder, and say: "Read docs/macos-testing.md and follow it."
+
+- Go through the steps below in order, together with the person at the Mac. That person does the FileMaker side. Before each command, say exactly what to copy in FileMaker, and wait until they say it's ready.
+- Before running anything that replaces the clipboard, say so, so the person can save what's on it first.
+- Ask one question at a time.
+- When something fails, fix it. Record what you find in "Findings" as you go.
+- Don't change the Windows files (`src/win32-*.js`). If a shared file needs a change (`src/fm-objects.js`, `src/xml.js` or `src/fm-clipboard.js`), say so first: the Windows tests will need to run again. `test/clipboard-e2e.js` and `test/compare-with-powershell.js` only run on Windows.
+- Node.js 20.12 is the oldest supported version. Don't use a newer API, or raise that version, without asking.
+- Don't change the FmClipTools clone (step 7). Only read it.
+- Work on the `dev` branch. Don't commit or push until asked.
+
 ## How it works
 
 - `src/fm-clipboard.js`, which the package exports, loads `src/win32-fm-clipboard.js` or `src/darwin-fm-clipboard.js` depending on `process.platform`. Both export the same functions. `src/fm-objects.js` holds what both share: the object types and their four-character codes (`FM_TYPES`), how XML tells which type it holds (`objectTypeOf`), and the indent options.
