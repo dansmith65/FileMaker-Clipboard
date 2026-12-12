@@ -145,6 +145,7 @@ This runs the `fmclip-convert` command through the real clipboard: the data each
 
 ## Known differences from Convert-FMClip.ps1
 
+- A folder (`<Group>`) of custom functions is written in the custom function format, `Mac-XMFN`, as FmClipTools does. Convert-FMClip.ps1 version 2.1.2 writes every folder in the script format, `Mac-XMSC`. The first object in the XML that isn't a folder decides; a folder with only folders in it uses the script format.
 - FileMaker's data starts with its length in bytes. fmclip-convert reads that many bytes, and drops any zero bytes at the end, which can only be padding. Convert-FMClip.ps1 version 2.1.2 reads every byte after the length. The text is the same unless the data is padded.
 - A `<!DOCTYPE>` is refused. FileMaker never writes one.
 - A few kinds of malformed XML that .NET refuses are accepted: a repeated attribute (the first one is kept), and `<` inside an attribute value.

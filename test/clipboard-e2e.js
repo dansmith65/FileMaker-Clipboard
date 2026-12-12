@@ -216,6 +216,16 @@ async function testCommands() {
 	check('with no option, converts text to FileMaker objects, and prints nothing',
 		result.status === 0 && result.stdout === '' && (await getData(registerFormat('Mac-XMSS'))) !== null, result.stderr);
 
+	// Convert-FMClip.ps1 always writes a folder in the script format, so this isn't compared with it.
+	const folderXml = '<fmxmlsnippet type="FMObjectList"><Group id="1" name="Folder"><Group id="2" name="Empty" />'
+		+ '<CustomFunction id="3" name="CF"><Calculation><![CDATA[1]]></Calculation></CustomFunction></Group></fmxmlsnippet>';
+	await setText(folderXml);
+	result = convert('--to-fm');
+	const folderData = await getData(registerFormat('Mac-XMFN'));
+	check('a custom function folder goes in the custom function format',
+		result.status === 0 && !!folderData && fmXml(folderData) === folderXml && (await getData(registerFormat('Mac-XMSC'))) === null,
+		result.stderr);
+
 	await setText('Set Variable [ $x ; Value: 1 ]');
 	result = convert();
 	check(`text that isn't XML fails with a message: ${result.stderr.trim()}`,

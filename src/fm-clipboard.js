@@ -14,8 +14,9 @@ import {
 
 /**
  * FileMaker's clipboard formats, and the type of objects each one holds, in the order
- * convertFromFMClipboard looks for them. Themes use the bare format name "Mac-". A script folder
- * (Group) is pasted in the script format; it comes after Script, so that format is reported as Script.
+ * convertFromFMClipboard looks for them. Themes use the bare format name "Mac-". A folder (Group)
+ * is pasted in the script format, or in the custom function format if it holds custom functions:
+ * see groupFormat. Group comes last, so those formats are reported as Script and CustomFunction.
  */
 export const FM_FORMATS = Object.freeze([
 	{ format: 'Mac-XMTB', type: 'BaseTable' },
@@ -27,6 +28,7 @@ export const FM_FORMATS = Object.freeze([
 	{ format: 'Mac-', type: 'Theme' },
 	{ format: 'Mac-XMVL', type: 'ValueList' },
 	{ format: 'Mac-XMSC', type: 'Group' },
+	{ format: 'Mac-XMFN', type: 'Group' },
 ].map(Object.freeze));
 
 // KEPT FORMATS
@@ -170,7 +172,8 @@ export async function convertToFMClipboard({ xml } = {}) {
 	if (!type) {
 		throw new Error(`${source} is not FileMaker XML: there are no objects inside an fmxmlsnippet element.`);
 	}
-	const entry = FM_FORMATS.find((candidate) => candidate.type === type);
+	const format = type === 'Group' ? groupFormat(document) : undefined;
+	const entry = FM_FORMATS.find((candidate) => candidate.type === type && (!format || candidate.format === format));
 	if (!entry) {
 		throw new Error(`FileMaker objects of type ${type} are not supported.`);
 	}
@@ -224,5 +227,36 @@ function firstObjectType(document) {
 		return null;
 	}
 	const first = root.children.find((node) => node.kind === 'element');
-	return first ? first.name.slice(first.name.indexOf(':') + 1) : null;
+	return first ? localName(first) : null;
+}
+
+// The format for XML whose first object is a folder (Group). Folders hold scripts or custom
+// functions, which FileMaker pastes in different formats. As in FmClipTools 4.1.6, the first object
+// that isn't a folder decides: custom functions go in the custom function format, and anything
+// else in the script format. FmClipTools looks only at the first element at each level, and refuses
+// a folder with nothing but folders in it. This looks at every object, in order, going into each
+// folder, and uses the script format if there are only folders, as Convert-FMClip.ps1 does.
+function groupFormat(document) {
+	const root = document.children.find((node) => node.kind === 'element');
+	const firstNonGroup = (nodes) => {
+		for (const node of nodes) {
+			if (node.kind !== 'element') {
+				continue;
+			}
+			if (localName(node) !== 'Group') {
+				return node;
+			}
+			const found = firstNonGroup(node.children);
+			if (found) {
+				return found;
+			}
+		}
+		return null;
+	};
+	const first = firstNonGroup(root.children);
+	return first && localName(first) === 'CustomFunction' ? 'Mac-XMFN' : 'Mac-XMSC';
+}
+
+function localName(element) {
+	return element.name.slice(element.name.indexOf(':') + 1);
 }
