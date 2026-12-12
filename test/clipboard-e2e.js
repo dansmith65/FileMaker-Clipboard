@@ -2,8 +2,8 @@
 //
 // Usage: node test/clipboard-e2e.js
 //
-// It replaces what is on the clipboard many times. At the end it puts back the text that was on
-// the clipboard, but nothing else: copy anything else you want to keep somewhere first.
+// It replaces what is on the clipboard many times, and doesn't put back what was there: copy
+// anything you want to keep somewhere first.
 //
 // It checks that:
 // - Converting text to FileMaker objects gives the same bytes as Convert-FMClip.ps1, and converting
@@ -67,8 +67,7 @@ const CASES = [
 const STEP_XML = CASES[0].xml;
 
 let failures = 0;
-const savedText = await getText();
-console.log('This test replaces the clipboard. At the end, it puts back only the text that was on it.');
+console.log('This test replaces the clipboard, and leaves on it whatever its last step put there.');
 
 try {
 	await testMatchesPowerShell();
@@ -77,11 +76,7 @@ try {
 	await testClipboardHeldByAnotherProgram();
 }
 finally {
-	if (savedText !== null) {
-		await setText(savedText);
-	}
-	console.log(`\n${failures === 0 ? 'All passed' : `${failures} failed`}.`
-		+ ` ${savedText !== null ? 'The clipboard text was put back.' : 'The clipboard had no text to put back.'}`);
+	console.log(`\n${failures === 0 ? 'All passed' : `${failures} failed`}.`);
 	process.exitCode = failures > 0 ? 1 : 0;
 }
 

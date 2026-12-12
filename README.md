@@ -141,7 +141,7 @@ This runs XML through both Convert-FMClip.ps1's XML functions, `Format-XML` and 
 node test/clipboard-e2e.js
 ```
 
-This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the options, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times**, and at the end puts back only the text that was on it. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
+This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the options, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times, and doesn't put back what was on it**: copy anything you want to keep somewhere first. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
 
 ## Known differences from Convert-FMClip.ps1
 
