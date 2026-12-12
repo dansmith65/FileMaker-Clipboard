@@ -4,7 +4,7 @@
 
 import { parseArgs } from 'node:util';
 import {
-	convertFromFMClipboard, convertToFMClipboard, getFMClipboardFormat, listClipboardFormats,
+	convertFMClipboard, convertFromFMClipboard, convertToFMClipboard, listClipboardFormats,
 } from '../src/fm-clipboard.js';
 import { resolveSettings, settingsFile } from '../src/settings.js';
 
@@ -63,22 +63,23 @@ async function main() {
 	}
 	const action = actions[0] || 'auto';
 
-	const toText = () => {
+	// The settings for converting to text.
+	const textOptions = () => {
 		const settings = resolveSettings(values);
-		return convertFromFMClipboard({
+		return {
 			prettyPrint: parseBoolean(settings['pretty-print'], 'pretty-print (FMCLIP_PRETTY_PRINT)'),
 			indentChar: parseIndentChar(settings['indent-char'], 'indent-char (FMCLIP_INDENT_CHAR)'),
 			indentation: parseCount(settings.indentation, 'indentation (FMCLIP_INDENTATION)'),
-		});
+		};
 	};
 
 	switch (action) {
 		case 'auto':
 			waitOnError = true;
-			await (getFMClipboardFormat() ? toText() : convertToFMClipboard());
+			await convertFMClipboard(textOptions());
 			break;
 		case 'to-text':
-			await toText();
+			await convertFromFMClipboard(textOptions());
 			break;
 		case 'to-fm':
 			await convertToFMClipboard();

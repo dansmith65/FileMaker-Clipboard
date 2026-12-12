@@ -99,7 +99,23 @@ Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. C
 
 ## Use from other Node.js programs
 
-[src/fm-clipboard.js](src/fm-clipboard.js) has the same functions as FMClipboard.ps1: `convertFromFMClipboard({ prettyPrint, indentChar, indentation })`, `convertToFMClipboard({ xml })` and `getFMClipboardFormat()`. Like FMClipboard.ps1, they don't pretty-print unless asked, and ignore the settings file and environment variables. The two conversions are async, return the type of objects converted, and throw an `Error` with a message to show a user.
+The commands are built on four JavaScript functions in [src/fm-clipboard.js](src/fm-clipboard.js), which the package exports, so other Node.js programs can convert the clipboard without running a command:
+
+```js
+import { convertFMClipboard } from 'filemaker-clipboard';
+
+const { direction, type } = await convertFMClipboard({ prettyPrint: true });
+console.log(`Converted ${type} ${direction}`); // such as: Converted Step to-text
+```
+
+| Function | What it does | Used by |
+| --- | --- | --- |
+| `convertFMClipboard({ prettyPrint, indentChar, indentation })` | Converts whichever way the clipboard needs: FileMaker objects to XML text if it has any, otherwise the clipboard text to FileMaker objects. The options are `convertFromFMClipboard`'s, used only when converting to text. Returns `{ direction, type }`: `direction` is `'to-text'` or `'to-fm'`. | no option |
+| `convertFromFMClipboard({ prettyPrint, indentChar, indentation })` | Converts FileMaker objects on the clipboard to XML text. Indents only if `prettyPrint` is `true`; `indentChar` is `tab`, `space`, `cr` or `lf`, and `indentation` is how many per level. | `--to-text` |
+| `convertToFMClipboard({ xml })` | Converts XML text to FileMaker objects. Without `xml`, it converts the clipboard text; with it, it replaces the clipboard with the FileMaker objects and that XML as text. | `--to-fm` |
+| `getFMClipboardFormat()` | Tells whether the clipboard has FileMaker objects: `{ format, type }`, such as `{ format: 'Mac-XMSS', type: 'Step' }`, or `null`. | `convertFMClipboard`, to choose the direction |
+
+The three conversions are async, and throw an `Error` with a message to show a user. `convertFromFMClipboard` and `convertToFMClipboard` return the type of objects converted, such as `'Step'`. They all ignore the settings file and environment variables: pass what you want.
 
 ## Compare with Convert-FMClip.ps1
 

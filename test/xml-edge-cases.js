@@ -1,5 +1,5 @@
 // XML that tests how text is parsed and written, for compare-with-powershell.js.
-// Each case is run through FMClipboard.ps1 and through src/xml.js, and the results must match.
+// Each case is run through Convert-FMClip.ps1's XML functions and through src/xml.js, and the results must match.
 // Cases whose XML is invalid must fail in both.
 
 const step = (inner) => `<fmxmlsnippet type="FMObjectList">${inner}</fmxmlsnippet>`;

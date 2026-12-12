@@ -1,4 +1,4 @@
-// Converts FileMaker objects on the Windows clipboard to and from XML text, as FMClipboard.ps1 does.
+// Converts FileMaker objects on the Windows clipboard to and from XML text, as Convert-FMClip.ps1 does.
 //
 // Every function is async, because opening the clipboard can need retries. Each one throws an
 // Error with a short message a user can read when it can't convert.
@@ -76,6 +76,22 @@ export async function listClipboardFormats() {
 		notes.set(id, notes.has(id) ? `${notes.get(id)} or ${type}` : `kept: FileMaker ${type}`);
 	}
 	return (await listFormats()).map(({ id, name }) => ({ id, name, note: notes.get(id) || 'removed' }));
+}
+
+/**
+ * Converts whichever way the clipboard needs, as fmclip-convert does without an option: FileMaker
+ * objects to XML text if the clipboard has any, with convertFromFMClipboard, and otherwise the
+ * clipboard text to FileMaker objects, with convertToFMClipboard. The options are
+ * convertFromFMClipboard's, and only apply when converting to text.
+ *
+ * Returns { direction, type }: direction is "to-text" or "to-fm", and type is the type of
+ * objects, such as "Step". Throws as the conversion it chose does.
+ */
+export async function convertFMClipboard(options = {}) {
+	if (getFMClipboardFormat()) {
+		return { direction: 'to-text', type: await convertFromFMClipboard(options) };
+	}
+	return { direction: 'to-fm', type: await convertToFMClipboard() };
 }
 
 /**
