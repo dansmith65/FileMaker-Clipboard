@@ -10,8 +10,9 @@
 //   (NewLineHandling.Entitize), so line breaks inside values survive a round trip.
 // - Indenting puts each element, comment and processing instruction on its own line, except in
 //   elements that contain text: their content is written as it is.
-// - The text starts with an XML declaration: the document's own, or else
-//   <?xml version="1.0" encoding="utf-16"?>, because .NET writes to a UTF-16 string.
+// - There is no XML declaration (OmitXmlDeclaration), even if the document had one. Without that
+//   setting, .NET would add <?xml version="1.0" encoding="utf-16"?>, because it writes to a
+//   UTF-16 string; FileMaker's own XML has no declaration.
 
 import sax from 'sax';
 
@@ -214,20 +215,12 @@ export function formatXml(document, indentChars = '') {
 				text += node.data ? `<?${node.target} ${node.data}?>` : `<?${node.target}?>`;
 				break;
 			case 'declaration':
-				indentHere();
-				text += `<?xml version="${node.version}"`
-					+ (node.encoding ? ` encoding="${node.encoding}"` : '')
-					+ (node.standalone ? ` standalone="${node.standalone}"` : '')
-					+ '?>';
-				break;
+				break; // OmitXmlDeclaration: the document's own declaration is left out too
 			default:
 				throw new Error(`Unknown XML node kind: ${node.kind}`);
 		}
 	};
 
-	if (document.children[0].kind !== 'declaration') {
-		text += '<?xml version="1.0" encoding="utf-16"?>';
-	}
 	for (const node of document.children) {
 		writeNode(node);
 	}

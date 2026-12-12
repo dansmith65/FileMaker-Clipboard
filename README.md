@@ -5,9 +5,9 @@ A Node.js version of `Convert-FMClip.ps1` from [FileMaker-PowerShell-Clipboard](
 ## Requirements
 
 - Windows
-- [Node.js](https://nodejs.org/) **16.17 or later**. Tested on 20, 22, 24 and 26; not yet on 16.17 or 18.
+- [Node.js](https://nodejs.org/) **20.12 or later**. Tested on 20.19, 22, 24 and 26; not yet on 20.12.
 
-It supports every version the Node.js project supports (22, 24 and 26, as of December 2026), and keeps working on older versions until there is a compelling reason to drop them. 16.17 is the oldest that works: it's the first with `util.parseArgs`, which the command line uses, and koffi, which calls the Windows clipboard functions, needs Node.js 16 or later.
+It supports every version the Node.js project supports (22, 24 and 26, as of December 2026), and keeps working on older versions until there is a compelling reason to drop them. 20.12 is the oldest that works: it's the first with `util.parseEnv`, which reads the settings file.
 
 ## Install
 
@@ -39,7 +39,32 @@ Without a command, it converts whichever way the clipboard needs, like Convert-F
 | `to-fm` | XML text to FileMaker objects |
 | `formats` | Lists the formats on the clipboard, and what converting does with each |
 
-`--pretty-print true|false`, `--indent-char tab|space|cr|lf` and `--indentation <n>` change how XML text is indented. These environment variables change the defaults: `Convert-FMClip.prettyPrint` (true or false), `Convert-FMClip.prettyPrintChar` (tab, space, cr or lf) and `Convert-FMClip.prettyPrintIndentation`. They are the ones Convert-FMClip.ps1 uses, which its `Set-Configuration.ps1` sets. Unlike Convert-FMClip.ps1, options override them.
+`--pretty-print true|false`, `--indent-char tab|space|cr|lf` and `--indentation <n>` change how XML text is indented.
+
+### Settings
+
+To change the defaults, create a settings file, `.env` in a folder named `fmclip` in your settings folder:
+
+| Platform | Settings file |
+| --- | --- |
+| Windows | `%APPDATA%\fmclip\.env` |
+| macOS (planned) | `~/.config/fmclip/.env`, or `$XDG_CONFIG_HOME/fmclip/.env` if that is set |
+
+It's in your own folder, not fmclip's, so installing a new version keeps it. Put one setting on each line:
+
+```
+FMCLIP_PRETTY_PRINT=true
+FMCLIP_INDENT_CHAR=space
+FMCLIP_INDENTATION=2
+```
+
+| Setting | Values | Default | Option |
+| --- | --- | --- | --- |
+| `FMCLIP_PRETTY_PRINT` | `true` or `false` | `true` | `--pretty-print` |
+| `FMCLIP_INDENT_CHAR` | `tab`, `space`, `cr` or `lf` | `tab` | `--indent-char` |
+| `FMCLIP_INDENTATION` | a whole number, 0 or more | `1` | `--indentation` |
+
+Environment variables of the same names override the file, and options override both. `fmclip --help` shows where the file is. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. fmclip doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
 
 On success, it prints the type of objects converted, such as `Step`. On an error, it prints the message to stderr and exits with code 1.
 
@@ -72,7 +97,7 @@ Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. C
 
 ## Use from other Node.js programs
 
-[src/fm-clipboard.js](src/fm-clipboard.js) has the same functions as FMClipboard.ps1: `convertFromFMClipboard({ prettyPrint, indentChar, indentation })`, `convertToFMClipboard({ xml })` and `getFMClipboardFormat()`. Like FMClipboard.ps1, they don't pretty-print unless asked, and ignore the environment variables. The two conversions are async, return the type of objects converted, and throw an `Error` with a message to show a user.
+[src/fm-clipboard.js](src/fm-clipboard.js) has the same functions as FMClipboard.ps1: `convertFromFMClipboard({ prettyPrint, indentChar, indentation })`, `convertToFMClipboard({ xml })` and `getFMClipboardFormat()`. Like FMClipboard.ps1, they don't pretty-print unless asked, and ignore the settings file and environment variables. The two conversions are async, return the type of objects converted, and throw an `Error` with a message to show a user.
 
 ## Compare with Convert-FMClip.ps1
 

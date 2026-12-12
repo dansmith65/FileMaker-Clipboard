@@ -11,7 +11,7 @@
     "fmclip-paste": "bin/fmclip-paste.js"
   },
   "engines": {
-    "node": ">=16.17"
+    "node": ">=20.12"
   },
   "os": [
     "win32"

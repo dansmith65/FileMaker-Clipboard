@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import {
 	convertFromFMClipboard, convertToFMClipboard, getFMClipboardFormat, listClipboardFormats,
 } from '../src/fm-clipboard.js';
+import { resolveSettings, settingsFile } from '../src/settings.js';
 
 const HELP = `Usage: fmclip [command] [options]
 
@@ -22,7 +23,10 @@ Options for converting to text:
   --indent-char tab|space|cr|lf    What to indent with. Default: tab.
   --indentation <n>                How many of those per level. Default: 1.
 
-Set-Configuration.ps1 changes the defaults: options override it.
+To change the defaults, set FMCLIP_PRETTY_PRINT, FMCLIP_INDENT_CHAR or FMCLIP_INDENTATION in
+the settings file, one per line, such as FMCLIP_INDENT_CHAR=space. It is:
+  ${settingsFile()}
+Environment variables of the same names override the file, and options override both.
 
 On success, it prints the type of objects converted, such as Step.
 On an error, it prints the message and exits with code 1.`;
@@ -56,16 +60,14 @@ async function main() {
 	}
 	const command = positionals[0] || 'auto';
 
-	// Options override the environment variables that Set-Configuration.ps1 sets.
-	const setting = (option, variable, fallback) => {
-		const value = values[option] !== undefined ? values[option] : process.env[`Convert-FMClip.${variable}`];
-		return value !== undefined ? value.trim() : fallback;
+	const toText = () => {
+		const settings = resolveSettings(values);
+		return convertFromFMClipboard({
+			prettyPrint: parseBoolean(settings['pretty-print'], 'pretty-print (FMCLIP_PRETTY_PRINT)'),
+			indentChar: parseIndentChar(settings['indent-char'], 'indent-char (FMCLIP_INDENT_CHAR)'),
+			indentation: parseCount(settings.indentation, 'indentation (FMCLIP_INDENTATION)'),
+		});
 	};
-	const toText = () => convertFromFMClipboard({
-		prettyPrint: parseBoolean(setting('pretty-print', 'prettyPrint', 'true'), 'pretty-print'),
-		indentChar: setting('indent-char', 'prettyPrintChar', 'tab'),
-		indentation: parseCount(setting('indentation', 'prettyPrintIndentation', '1'), 'indentation'),
-	});
 
 	switch (command) {
 		case 'auto':
@@ -93,7 +95,7 @@ async function printFormats() {
 }
 
 function parseBoolean(value, name) {
-	// Like .NET's Convert.ToBoolean, which Convert-FMClip.ps1 uses: Set-Configuration.ps1 stores True or False.
+	// In any case, like .NET's Convert.ToBoolean, which Convert-FMClip.ps1 uses.
 	if (/^true$/i.test(value)) {
 		return true;
 	}
@@ -101,6 +103,13 @@ function parseBoolean(value, name) {
 		return false;
 	}
 	throw new Error(`${name} must be true or false, not ${value}.`);
+}
+
+function parseIndentChar(value, name) {
+	if (!['tab', 'space', 'cr', 'lf'].includes(value)) {
+		throw new Error(`${name} must be tab, space, cr or lf, not ${value}.`);
+	}
+	return value;
 }
 
 function parseCount(value, name) {

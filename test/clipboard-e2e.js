@@ -19,6 +19,8 @@
 // to set up test/config.local.json. It runs the clone's Convert-FMClip.ps1.
 
 import { spawn, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -32,6 +34,11 @@ const cli = path.join(root, 'bin', 'fmclip.js');
 
 // Before touching the clipboard: this exits if test/config.local.json isn't set up.
 const convertFMClipPath = findConvertFMClip();
+
+// fmclip's settings file goes in this folder, in place of the user's %APPDATA%.
+const settingsHome = fs.mkdtempSync(path.join(os.tmpdir(), 'fmclip-test-'));
+const settingsPath = path.join(settingsHome, 'fmclip', '.env');
+process.on('exit', () => fs.rmSync(settingsHome, { recursive: true, force: true }));
 
 const CASES = [
 	{
@@ -109,13 +116,19 @@ async function testMatchesPowerShell() {
 			['indented with 2 spaces', { prettyPrint: true, indentChar: 'space', indentation: 2 },
 				['to-text', '--indent-char', 'space', '--indentation', '2']],
 			['not indented', { prettyPrint: false }, ['to-text', '--pretty-print', 'false']],
+			['indented with 2 spaces, from the settings file', { prettyPrint: true, indentChar: 'space', indentation: 2 },
+				['to-text'], { file: 'FMCLIP_INDENT_CHAR=space\nFMCLIP_INDENTATION=2\n' }],
+			['not indented, from an environment variable, which beats the file', { prettyPrint: false },
+				['to-text'], { env: { FMCLIP_PRETTY_PRINT: 'false' }, file: 'FMCLIP_PRETTY_PRINT=true\n' }],
+			['indented with a tab, from an option, which beats both', { prettyPrint: true, indentChar: 'tab', indentation: 1 },
+				['to-text', '--indent-char', 'tab'], { env: { FMCLIP_INDENT_CHAR: 'space' }, file: 'FMCLIP_INDENT_CHAR=lf\n' }],
 		];
-		for (const [label, settings, args] of styles) {
+		for (const [label, settings, args, userSettings = {}] of styles) {
 			await writeClipboard([[id, actual]]);
 			const byPowerShell = convertFMClip(settings);
 			const expectedText = await getText();
 			await writeClipboard([[id, actual]]);
-			result = fmclip(...args);
+			result = fmclipWith(userSettings, ...args);
 			const actualText = await getText();
 			check(`to-text ${label}: same text as Convert-FMClip.ps1`,
 				byPowerShell.status === 0 && result.status === 0 && expectedText !== null && expectedText === actualText,
@@ -172,7 +185,7 @@ async function testKeptFormats() {
 	const ansi = data.has(CF_TEXT) ? data.get(CF_TEXT).toString('latin1').split('\0')[0] : '';
 	// ANSI can't hold 中 or 😀, so only the start is compared.
 	check('to-text writes the XML, and Windows makes CF_TEXT from it, not from the old text',
-		xml !== null && xml.startsWith('<?xml') && ansi.startsWith(xml.slice(0, 60)) && !ansi.includes('old'), preview(ansi));
+		xml !== null && xml.startsWith('<fmxmlsnippet') && ansi.startsWith(xml.slice(0, 60)) && !ansi.includes('old'), preview(ansi));
 	check('Windows offers CF_BITMAP, made from CF_DIB', hasFormat(CF_BITMAP));
 
 	await writeClipboard([
@@ -224,6 +237,14 @@ async function testCommands() {
 
 	result = fmclip('to-text', '--indent-char', 'x');
 	check(`a bad option fails: ${result.stderr.trim()}`, result.status === 1);
+
+	result = fmclipWith({ file: 'FMCLIP_INDENT_CHAR=x\n' }, 'to-text');
+	check(`a bad value in the settings file fails: ${result.stderr.trim()}`,
+		result.status === 1 && /FMCLIP_INDENT_CHAR/.test(result.stderr));
+
+	result = fmclipWith({ file: 'FMCLIP_INDENT=space\n' }, 'to-text');
+	check(`an unknown name in the settings file fails: ${result.stderr.trim()}`,
+		result.status === 1 && /FMCLIP_INDENT\b.*doesn't use/.test(result.stderr));
 
 	result = fmclip('formats');
 	check('formats lists the clipboard',
@@ -301,9 +322,23 @@ function convertFMClip({ prettyPrint = true, indentChar = 'tab', indentation = 1
 		});
 }
 
-// Runs fmclip without the Convert-FMClip.* settings, so that its defaults are tested.
+// Runs fmclip without the user's settings, so that its defaults are tested.
 function fmclip(...args) {
-	return spawnSync(process.execPath, [cli, ...args], { encoding: 'utf8', env: testEnvironment() });
+	return fmclipWith({}, ...args);
+}
+
+// Runs fmclip with the settings in env, and with a settings file of the text given, if any. Its
+// settings file is in a folder of the test's own, not the user's.
+function fmclipWith({ env = {}, file } = {}, ...args) {
+	fs.rmSync(path.dirname(settingsPath), { recursive: true, force: true });
+	if (file !== undefined) {
+		fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+		fs.writeFileSync(settingsPath, file);
+	}
+	return spawnSync(process.execPath, [cli, ...args], {
+		encoding: 'utf8',
+		env: testEnvironment({ APPDATA: settingsHome, XDG_CONFIG_HOME: settingsHome, ...env }),
+	});
 }
 
 function text(value) {
