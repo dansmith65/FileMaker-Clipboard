@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Runs fmclip, then pastes with Ctrl+V, like ConvertAndPaste.vbs in FileMaker-PowerShell-Clipboard.
+// Runs fmclip-convert, then pastes with Ctrl+V, like ConvertAndPaste.vbs in FileMaker-PowerShell-Clipboard.
 // Run it with --help to see how.
 
 import { spawn } from 'node:child_process';
@@ -10,15 +10,16 @@ import { pasteAfterExit } from '../src/win32-paste.js';
 
 const HELP = `Usage: fmclip-paste [options]
 
-Runs fmclip without a command, which converts whichever way the clipboard needs, then pastes
-with Ctrl+V. Run it with a hotkey: it pastes into the window the hotkey was pressed in, once
-its own window has closed.
+Runs fmclip-convert without a command, which converts whichever way the clipboard needs,
+then pastes with Ctrl+V. Run it with a hotkey: it pastes into the window the hotkey was
+pressed in, once its own window has closed.
 
-If converting fails, it doesn't paste: fmclip prints the error and waits for a key.
+If converting fails, it doesn't paste: fmclip-convert prints the error and waits for a key.
 
-Options: the same as fmclip's for converting to text. Run fmclip --help to see them.`;
+Options: the same as fmclip-convert's for converting to text. Run fmclip-convert --help to
+see them.`;
 
-const FMCLIP_SCRIPT = fileURLToPath(new URL('./fmclip.js', import.meta.url));
+const CONVERT_SCRIPT = fileURLToPath(new URL('./fmclip-convert.js', import.meta.url));
 
 main().catch((error) => {
 	process.stderr.write(`${error.message}\n`);
@@ -45,9 +46,9 @@ async function main() {
 		throw new Error('fmclip-paste takes no command. Run fmclip-paste --help to see how.');
 	}
 
-	// fmclip shares this process's console, so its messages show there, and it can wait for a key.
-	const fmclip = spawn(process.execPath, [FMCLIP_SCRIPT, ...args], { stdio: 'inherit' });
-	const [code] = await once(fmclip, 'exit');
+	// fmclip-convert shares this process's console, so its messages show there, and it can wait for a key.
+	const convert = spawn(process.execPath, [CONVERT_SCRIPT, ...args], { stdio: 'inherit' });
+	const [code] = await once(convert, 'exit');
 	if (code !== 0) {
 		process.exitCode = code === null ? 1 : code;
 		return;

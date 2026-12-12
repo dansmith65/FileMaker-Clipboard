@@ -14,15 +14,16 @@ export const SETTINGS = Object.freeze([
 ].map(Object.freeze));
 
 /**
- * The path of the user's settings file: fmclip\.env in %APPDATA% on Windows, and fmclip/.env in
- * $XDG_CONFIG_HOME or ~/.config elsewhere. It is in the user's folder, not this package's, so
- * that installing a new version keeps it.
+ * The path of the user's settings file: filemaker-clipboard\.env in %APPDATA% on Windows, and
+ * filemaker-clipboard/.env in $XDG_CONFIG_HOME or ~/.config elsewhere. The folder is named after
+ * the package. It is in the user's folder, not the package's, so that installing a new version
+ * keeps it.
  */
 export function settingsFile() {
 	const folder = process.platform === 'win32'
 		? process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming')
 		: process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
-	return path.join(folder, 'fmclip', '.env');
+	return path.join(folder, 'filemaker-clipboard', '.env');
 }
 
 /**
@@ -56,7 +57,7 @@ function readSettingsFile(file) {
 	const known = SETTINGS.map((setting) => setting.variable);
 	const unknown = Object.keys(settings).filter((name) => !known.includes(name));
 	if (unknown.length > 0) {
-		throw new Error(`The settings file ${file} has ${unknown.join(', ')}, which fmclip doesn't use. `
+		throw new Error(`The settings file ${file} has ${unknown.join(', ')}, which fmclip-convert doesn't use. `
 			+ `It uses ${known.join(', ')}.`);
 	}
 	return settings;

@@ -30,14 +30,14 @@ import {
 import { findConvertFMClip, runPowerShell, testEnvironment } from './reference.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const cli = path.join(root, 'bin', 'fmclip.js');
+const cli = path.join(root, 'bin', 'fmclip-convert.js');
 
 // Before touching the clipboard: this exits if test/config.local.json isn't set up.
 const convertFMClipPath = findConvertFMClip();
 
-// fmclip's settings file goes in this folder, in place of the user's %APPDATA%.
+// fmclip-convert's settings file goes in this folder, in place of the user's %APPDATA%.
 const settingsHome = fs.mkdtempSync(path.join(os.tmpdir(), 'fmclip-test-'));
-const settingsPath = path.join(settingsHome, 'fmclip', '.env');
+const settingsPath = path.join(settingsHome, 'filemaker-clipboard', '.env');
 process.on('exit', () => fs.rmSync(settingsHome, { recursive: true, force: true }));
 
 const CASES = [
@@ -98,7 +98,7 @@ async function testMatchesPowerShell() {
 		const expected = await getData(id);
 		const keptByPowerShell = await getText();
 		await setText(xml);
-		result = fmclip('to-fm');
+		result = convert('to-fm');
 		check('to-fm runs', result.status === 0 && result.stdout.trim() !== '', result.stderr.trim());
 		const actual = await getData(id);
 		check(`to-fm data matches PowerShell's byte for byte (${actual && actual.length} bytes)`,
@@ -128,7 +128,7 @@ async function testMatchesPowerShell() {
 			const byPowerShell = convertFMClip(settings);
 			const expectedText = await getText();
 			await writeClipboard([[id, actual]]);
-			result = fmclipWith(userSettings, ...args);
+			result = convertWith(userSettings, ...args);
 			const actualText = await getText();
 			check(`to-text ${label}: same text as Convert-FMClip.ps1`,
 				byPowerShell.status === 0 && result.status === 0 && expectedText !== null && expectedText === actualText,
@@ -139,9 +139,9 @@ async function testMatchesPowerShell() {
 		}
 
 		await writeClipboard([[id, actual]]);
-		fmclip('to-text');
+		convert('to-text');
 		await setText(await getText());
-		fmclip('to-fm');
+		convert('to-fm');
 		const roundTrip = await getData(id);
 		check('indented text converts back to the same FileMaker data', !!roundTrip && roundTrip.equals(actual));
 	}
@@ -172,7 +172,7 @@ async function testKeptFormats() {
 		[ids.step, fmData(STEP_XML)], [ids.html, html], [CF_TEXT, Buffer.from('old ANSI text\0', 'latin1')],
 		[CF_UNICODETEXT, text('old text')], [CF_DIB, dib], [ids.dotnet, dotnet],
 	]);
-	let result = fmclip('to-text');
+	let result = convert('to-text');
 	check('to-text runs', result.status === 0, result.stderr.trim());
 	let data = await readClipboard([ids.step, CF_DIB, ids.dotnet, CF_TEXT]);
 	let names = await formatNames();
@@ -192,7 +192,7 @@ async function testKeptFormats() {
 		[ids.valueList, fmData('<a/>')], [ids.html, html],
 		[CF_UNICODETEXT, text(STEP_XML)], [CF_DIB, dib], [ids.dotnet, dotnet],
 	]);
-	result = fmclip('to-fm');
+	result = convert('to-fm');
 	check('to-fm runs', result.status === 0, result.stderr.trim());
 	data = await readClipboard([CF_DIB, ids.dotnet]);
 	names = await formatNames();
@@ -201,7 +201,7 @@ async function testKeptFormats() {
 	check('to-fm keeps the text, CF_DIB and System.String byte for byte',
 		(await getText()) === STEP_XML && startsWith(data.get(CF_DIB), dib) && startsWith(data.get(ids.dotnet), dotnet));
 
-	result = fmclip('formats');
+	result = convert('formats');
 	check('formats says what converting does with each format',
 		/CF_DIB\s+kept: picture/.test(result.stdout)
 		&& /CF_BITMAP\s+made by Windows from CF_DIB/.test(result.stdout)
@@ -212,41 +212,41 @@ async function testKeptFormats() {
 async function testCommands() {
 	console.log('\n== Commands and errors');
 	await writeClipboard([[registerFormat('Mac-XMSS'), fmData('<a/>')]]);
-	let result = fmclip();
+	let result = convert();
 	check('with no command, converts FileMaker objects to text',
 		result.status === 0 && result.stdout.trim() === 'Step' && (await getText()) !== null, result.stderr);
 
 	await setText(STEP_XML);
-	result = fmclip();
+	result = convert();
 	check('with no command, converts text to FileMaker objects',
 		result.status === 0 && result.stdout.trim() === 'Step' && (await getData(registerFormat('Mac-XMSS'))) !== null, result.stderr);
 
 	await setText('Set Variable [ $x ; Value: 1 ]');
-	result = fmclip();
+	result = convert();
 	check(`text that isn't XML fails with a message: ${result.stderr.trim()}`,
 		result.status === 1 && /not valid XML/.test(result.stderr));
 
 	await setText('<fmxmlsnippet type="FMObjectList"><Unknown/></fmxmlsnippet>');
-	result = fmclip('to-fm');
+	result = convert('to-fm');
 	check(`an unsupported type fails: ${result.stderr.trim()}`,
 		result.status === 1 && /type Unknown are not supported/.test(result.stderr));
 
-	result = fmclip('to-text');
+	result = convert('to-text');
 	check(`to-text without FileMaker objects fails: ${result.stderr.trim()}`,
 		result.status === 1 && /does not contain any FileMaker objects/.test(result.stderr));
 
-	result = fmclip('to-text', '--indent-char', 'x');
+	result = convert('to-text', '--indent-char', 'x');
 	check(`a bad option fails: ${result.stderr.trim()}`, result.status === 1);
 
-	result = fmclipWith({ file: 'FMCLIP_INDENT_CHAR=x\n' }, 'to-text');
+	result = convertWith({ file: 'FMCLIP_INDENT_CHAR=x\n' }, 'to-text');
 	check(`a bad value in the settings file fails: ${result.stderr.trim()}`,
 		result.status === 1 && /FMCLIP_INDENT_CHAR/.test(result.stderr));
 
-	result = fmclipWith({ file: 'FMCLIP_INDENT=space\n' }, 'to-text');
+	result = convertWith({ file: 'FMCLIP_INDENT=space\n' }, 'to-text');
 	check(`an unknown name in the settings file fails: ${result.stderr.trim()}`,
 		result.status === 1 && /FMCLIP_INDENT\b.*doesn't use/.test(result.stderr));
 
-	result = fmclip('formats');
+	result = convert('formats');
 	check('formats lists the clipboard',
 		result.status === 0 && /CF_UNICODETEXT\s+kept: text/.test(result.stdout) && /CF_TEXT\s+made by Windows/.test(result.stdout),
 		result.stdout);
@@ -262,13 +262,13 @@ async function testClipboardHeldByAnotherProgram() {
 
 		let holder = await holdClipboard(400, withWindow);
 		let started = Date.now();
-		let result = fmclip('to-fm');
+		let result = convert('to-fm');
 		check(`held ${kind} for 0.4 s: waits, then converts (${Date.now() - started} ms)`, result.status === 0, result.stderr);
 		await holder.exited;
 
 		holder = await holdClipboard(3000, withWindow);
 		started = Date.now();
-		result = fmclip('to-fm');
+		result = convert('to-fm');
 		check(`held ${kind} for 3 s: gives up after about 1 s (${Date.now() - started} ms): ${result.stderr.trim()}`,
 			result.status === 1 && /Could not open the clipboard/.test(result.stderr));
 		await holder.exited;
@@ -322,14 +322,14 @@ function convertFMClip({ prettyPrint = true, indentChar = 'tab', indentation = 1
 		});
 }
 
-// Runs fmclip without the user's settings, so that its defaults are tested.
-function fmclip(...args) {
-	return fmclipWith({}, ...args);
+// Runs fmclip-convert without the user's settings, so that its defaults are tested.
+function convert(...args) {
+	return convertWith({}, ...args);
 }
 
-// Runs fmclip with the settings in env, and with a settings file of the text given, if any. Its
+// Runs fmclip-convert with the settings in env, and with a settings file of the text given, if any. Its
 // settings file is in a folder of the test's own, not the user's.
-function fmclipWith({ env = {}, file } = {}, ...args) {
+function convertWith({ env = {}, file } = {}, ...args) {
 	fs.rmSync(path.dirname(settingsPath), { recursive: true, force: true });
 	if (file !== undefined) {
 		fs.mkdirSync(path.dirname(settingsPath), { recursive: true });

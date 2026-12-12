@@ -51,10 +51,10 @@ export function runPowerShell(commands, env = {}) {
 }
 
 /**
- * Returns this process's environment variables, without the settings that Convert-FMClip.ps1 reads
- * (the Convert-FMClip.* ones Set-Configuration.ps1 sets) or that fmclip reads (FMCLIP_PRETTY_PRINT,
- * FMCLIP_INDENT_CHAR and FMCLIP_INDENTATION), and with env added. Leaving them out makes the tests
- * give the same results for everyone.
+ * Returns this process's environment variables, without the settings that Convert-FMClip.ps1
+ * reads (the Convert-FMClip.* ones Set-Configuration.ps1 sets) or that fmclip-convert reads
+ * (FMCLIP_PRETTY_PRINT, FMCLIP_INDENT_CHAR and FMCLIP_INDENTATION), and with env added. Leaving
+ * them out makes the tests give the same results for everyone.
  */
 export function testEnvironment(env = {}) {
 	const result = {};

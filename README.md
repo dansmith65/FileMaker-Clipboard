@@ -1,4 +1,4 @@
-# fmclip for Node.js (proof of concept)
+# filemaker-clipboard (proof of concept)
 
 A Node.js version of `Convert-FMClip.ps1` from [FileMaker-PowerShell-Clipboard](https://github.com/dansmith65/FileMaker-PowerShell-Clipboard): it converts FileMaker objects on the Windows clipboard to XML text, and XML text back to FileMaker objects. It produces the same text and the same FileMaker data as that project's `Convert-FMClip.ps1`, and has no execution policy to deal with. macOS support is planned.
 
@@ -18,16 +18,16 @@ npm install
 npm link
 ```
 
-`npm install` installs the packages fmclip uses, koffi and sax. koffi has an install script that builds it from source if no prebuilt binary fits. Windows always gets a prebuilt binary, so `package.json` denies the script in `allowScripts`.
+`npm install` installs the packages it uses, koffi and sax. koffi has an install script that builds it from source if no prebuilt binary fits. Windows always gets a prebuilt binary, so `package.json` denies the script in `allowScripts`.
 
-`npm link` adds the commands `fmclip` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. They run the code in this folder, so changes here take effect without installing again. `npm uninstall -g fmclip` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, run `npm link` again after switching versions.
+`npm link` adds the commands `fmclip-convert` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. They run the code in this folder, so changes here take effect without installing again. `npm uninstall -g filemaker-clipboard` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, run `npm link` again after switching versions.
 
-Without `npm link`, run the commands with Node.js and their full path, such as `node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip.js"`.
+Without `npm link`, run the commands with Node.js and their full path, such as `node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip-convert.js"`.
 
 ## Use
 
 ```
-fmclip
+fmclip-convert
 ```
 
 Without a command, it converts whichever way the clipboard needs, like Convert-FMClip.ps1. After an error, it waits for a key, so a window opened by a hotkey stays open. Run it with `--help` for the commands and options:
@@ -41,16 +41,18 @@ Without a command, it converts whichever way the clipboard needs, like Convert-F
 
 `--pretty-print true|false`, `--indent-char tab|space|cr|lf` and `--indentation <n>` change how XML text is indented.
 
+On success, it prints the type of objects converted, such as `Step`. On an error, it prints the message to stderr and exits with code 1.
+
 ### Settings
 
-To change the defaults, create a settings file, `.env` in a folder named `fmclip` in your settings folder:
+To change the defaults, create a settings file, `.env` in a folder named `filemaker-clipboard`, after the package, in your settings folder:
 
 | Platform | Settings file |
 | --- | --- |
-| Windows | `%APPDATA%\fmclip\.env` |
-| macOS (planned) | `~/.config/fmclip/.env`, or `$XDG_CONFIG_HOME/fmclip/.env` if that is set |
+| Windows | `%APPDATA%\filemaker-clipboard\.env` |
+| macOS (planned) | `~/.config/filemaker-clipboard/.env`, or `$XDG_CONFIG_HOME/filemaker-clipboard/.env` if that is set |
 
-It's in your own folder, not fmclip's, so installing a new version keeps it. Put one setting on each line:
+It's in your own folder, not the package's, so installing a new version keeps it. Put one setting on each line:
 
 ```
 FMCLIP_PRETTY_PRINT=true
@@ -64,19 +66,17 @@ FMCLIP_INDENTATION=2
 | `FMCLIP_INDENT_CHAR` | `tab`, `space`, `cr` or `lf` | `tab` | `--indent-char` |
 | `FMCLIP_INDENTATION` | a whole number, 0 or more | `1` | `--indentation` |
 
-Environment variables of the same names override the file, and options override both. `fmclip --help` shows where the file is. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. fmclip doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
-
-On success, it prints the type of objects converted, such as `Step`. On an error, it prints the message to stderr and exits with code 1.
+Environment variables of the same names override the file, and options override both. `fmclip-convert --help` shows where the file is. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. It doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
 
 ## Paste after converting
 
-**This doesn't work yet.** It converts, but the terminal window ends up in front, so the result isn't pasted where the hotkey was pressed. Until it's fixed, run `fmclip` and paste yourself.
+**This doesn't work yet.** It converts, but the terminal window ends up in front, so the result isn't pasted where the hotkey was pressed. Until it's fixed, run `fmclip-convert` and paste yourself.
 
 ```
 fmclip-paste
 ```
 
-When it works, this runs `fmclip` without a command, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip` for converting to text.
+When it works, this runs `fmclip-convert` without a command, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip-convert` for converting to text.
 
 A hotkey that runs it opens a console window, which would get the Ctrl+V. So while that window is in front, fmclip-paste leaves the pasting to a process with no window, which waits for the console window to close and the window the hotkey was pressed in to come back to the front, then pastes there. If the console window is still in front after 3 seconds, as when you type `fmclip-paste` in a terminal, nothing is pasted. Before pasting, it waits for Shift, Ctrl, Alt and the Windows keys to be let go, so that a hotkey's keys still held down don't change the shortcut.
 
@@ -93,7 +93,7 @@ Converting keeps only these formats, and removes everything else, such as HTML, 
 
 Windows makes the other text and picture formats from these, so they aren't kept: Windows makes them again. `CF_TEXT` and `CF_OEMTEXT` come from `CF_UNICODETEXT`, and Windows adds `CF_LOCALE` with it. `CF_BITMAP`, `CF_DIBV5` and `CF_PALETTE` come from `CF_DIB`.
 
-Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, picture and .NET text, and replaces any FileMaker objects. `fmclip formats` shows what converting would do with each format on the clipboard.
+Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, picture and .NET text, and replaces any FileMaker objects. `fmclip-convert formats` shows what converting would do with each format on the clipboard.
 
 ## Use from other Node.js programs
 
@@ -123,11 +123,11 @@ This runs XML through both Convert-FMClip.ps1's XML functions, `Format-XML` and 
 node test/clipboard-e2e.js
 ```
 
-This runs the `fmclip` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the commands, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times**, and at the end puts back only the text that was on it. It runs `fmclip` with the Node.js that runs the test, so run it with each version to test.
+This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the commands, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times**, and at the end puts back only the text that was on it. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
 
 ## Known differences from Convert-FMClip.ps1
 
-- FileMaker's data starts with its length in bytes. fmclip reads that many bytes, and drops any zero bytes at the end, which can only be padding. Convert-FMClip.ps1 version 2.1.2 reads every byte after the length. The text is the same unless the data is padded.
+- FileMaker's data starts with its length in bytes. fmclip-convert reads that many bytes, and drops any zero bytes at the end, which can only be padding. Convert-FMClip.ps1 version 2.1.2 reads every byte after the length. The text is the same unless the data is padded.
 - A `<!DOCTYPE>` is refused. FileMaker never writes one.
 - A few kinds of malformed XML that .NET refuses are accepted: a repeated attribute (the first one is kept), and `<` inside an attribute value.
 - Line and position numbers in error messages can differ.

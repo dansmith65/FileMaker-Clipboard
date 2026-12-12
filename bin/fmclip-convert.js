@@ -8,7 +8,7 @@ import {
 } from '../src/fm-clipboard.js';
 import { resolveSettings, settingsFile } from '../src/settings.js';
 
-const HELP = `Usage: fmclip [command] [options]
+const HELP = `Usage: fmclip-convert [command] [options]
 
 Commands:
   (none)    Convert whichever way the clipboard needs: FileMaker objects to XML text if
@@ -56,7 +56,7 @@ async function main() {
 		return;
 	}
 	if (positionals.length > 1) {
-		throw new Error(`Give one command at most. Run fmclip --help to see how.`);
+		throw new Error(`Give one command at most. Run fmclip-convert --help to see how.`);
 	}
 	const command = positionals[0] || 'auto';
 
@@ -84,7 +84,7 @@ async function main() {
 			await printFormats();
 			break;
 		default:
-			throw new Error(`Unknown command: ${command}. Run fmclip --help to see the commands.`);
+			throw new Error(`Unknown command: ${command}. Run fmclip-convert --help to see the commands.`);
 	}
 }
 
