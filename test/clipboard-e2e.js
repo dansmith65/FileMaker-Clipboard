@@ -11,7 +11,7 @@
 // - Indented text converts back to the same FileMaker data.
 // - Only the kept formats stay on the clipboard, in order and byte for byte, and Windows makes
 //   the formats it can from them.
-// - The commands, and their errors, work.
+// - The options, and their errors, work.
 // - It waits while another program has the clipboard open, and gives up after about a second.
 //
 // It runs the command line with the Node.js that runs this test: run it with each version to test.
@@ -98,8 +98,8 @@ async function testMatchesPowerShell() {
 		const expected = await getData(id);
 		const keptByPowerShell = await getText();
 		await setText(xml);
-		result = convert('to-fm');
-		check('to-fm runs', result.status === 0 && result.stdout.trim() !== '', result.stderr.trim());
+		result = convert('--to-fm');
+		check('to-fm runs, and prints nothing', result.status === 0 && result.stdout === '', result.stderr.trim());
 		const actual = await getData(id);
 		check(`to-fm data matches PowerShell's byte for byte (${actual && actual.length} bytes)`,
 			!!expected && !!actual && expected.equals(actual),
@@ -112,16 +112,16 @@ async function testMatchesPowerShell() {
 
 		// FileMaker objects to text, each time from the same clipboard with only FileMaker's data.
 		const styles = [
-			['indented with a tab', { prettyPrint: true, indentChar: 'tab', indentation: 1 }, ['to-text']],
+			['indented with a tab', { prettyPrint: true, indentChar: 'tab', indentation: 1 }, ['--to-text']],
 			['indented with 2 spaces', { prettyPrint: true, indentChar: 'space', indentation: 2 },
-				['to-text', '--indent-char', 'space', '--indentation', '2']],
-			['not indented', { prettyPrint: false }, ['to-text', '--pretty-print', 'false']],
+				['--to-text', '--indent-char', 'space', '--indentation', '2']],
+			['not indented', { prettyPrint: false }, ['--to-text', '--pretty-print', 'false']],
 			['indented with 2 spaces, from the settings file', { prettyPrint: true, indentChar: 'space', indentation: 2 },
-				['to-text'], { file: 'FMCLIP_INDENT_CHAR=space\nFMCLIP_INDENTATION=2\n' }],
+				['--to-text'], { file: 'FMCLIP_INDENT_CHAR=space\nFMCLIP_INDENTATION=2\n' }],
 			['not indented, from an environment variable, which beats the file', { prettyPrint: false },
-				['to-text'], { env: { FMCLIP_PRETTY_PRINT: 'false' }, file: 'FMCLIP_PRETTY_PRINT=true\n' }],
+				['--to-text'], { env: { FMCLIP_PRETTY_PRINT: 'false' }, file: 'FMCLIP_PRETTY_PRINT=true\n' }],
 			['indented with a tab, from an option, which beats both', { prettyPrint: true, indentChar: 'tab', indentation: 1 },
-				['to-text', '--indent-char', 'tab'], { env: { FMCLIP_INDENT_CHAR: 'space' }, file: 'FMCLIP_INDENT_CHAR=lf\n' }],
+				['--to-text', '--indent-char', 'tab'], { env: { FMCLIP_INDENT_CHAR: 'space' }, file: 'FMCLIP_INDENT_CHAR=lf\n' }],
 		];
 		for (const [label, settings, args, userSettings = {}] of styles) {
 			await writeClipboard([[id, actual]]);
@@ -139,9 +139,9 @@ async function testMatchesPowerShell() {
 		}
 
 		await writeClipboard([[id, actual]]);
-		convert('to-text');
+		convert('--to-text');
 		await setText(await getText());
-		convert('to-fm');
+		convert('--to-fm');
 		const roundTrip = await getData(id);
 		check('indented text converts back to the same FileMaker data', !!roundTrip && roundTrip.equals(actual));
 	}
@@ -172,8 +172,8 @@ async function testKeptFormats() {
 		[ids.step, fmData(STEP_XML)], [ids.html, html], [CF_TEXT, Buffer.from('old ANSI text\0', 'latin1')],
 		[CF_UNICODETEXT, text('old text')], [CF_DIB, dib], [ids.dotnet, dotnet],
 	]);
-	let result = convert('to-text');
-	check('to-text runs', result.status === 0, result.stderr.trim());
+	let result = convert('--to-text');
+	check('to-text runs, and prints nothing', result.status === 0 && result.stdout === '', result.stderr.trim());
 	let data = await readClipboard([ids.step, CF_DIB, ids.dotnet, CF_TEXT]);
 	let names = await formatNames();
 	check(`to-text writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 4).join() === keptOrder);
@@ -192,7 +192,7 @@ async function testKeptFormats() {
 		[ids.valueList, fmData('<a/>')], [ids.html, html],
 		[CF_UNICODETEXT, text(STEP_XML)], [CF_DIB, dib], [ids.dotnet, dotnet],
 	]);
-	result = convert('to-fm');
+	result = convert('--to-fm');
 	check('to-fm runs', result.status === 0, result.stderr.trim());
 	data = await readClipboard([CF_DIB, ids.dotnet]);
 	names = await formatNames();
@@ -201,7 +201,7 @@ async function testKeptFormats() {
 	check('to-fm keeps the text, CF_DIB and System.String byte for byte',
 		(await getText()) === STEP_XML && startsWith(data.get(CF_DIB), dib) && startsWith(data.get(ids.dotnet), dotnet));
 
-	result = convert('formats');
+	result = convert('--formats');
 	check('formats says what converting does with each format',
 		/CF_DIB\s+kept: picture/.test(result.stdout)
 		&& /CF_BITMAP\s+made by Windows from CF_DIB/.test(result.stdout)
@@ -213,13 +213,13 @@ async function testCommands() {
 	console.log('\n== Commands and errors');
 	await writeClipboard([[registerFormat('Mac-XMSS'), fmData('<a/>')]]);
 	let result = convert();
-	check('with no command, converts FileMaker objects to text',
-		result.status === 0 && result.stdout.trim() === 'Step' && (await getText()) !== null, result.stderr);
+	check('with no option, converts FileMaker objects to text, and prints nothing',
+		result.status === 0 && result.stdout === '' && (await getText()) !== null, result.stderr);
 
 	await setText(STEP_XML);
 	result = convert();
-	check('with no command, converts text to FileMaker objects',
-		result.status === 0 && result.stdout.trim() === 'Step' && (await getData(registerFormat('Mac-XMSS'))) !== null, result.stderr);
+	check('with no option, converts text to FileMaker objects, and prints nothing',
+		result.status === 0 && result.stdout === '' && (await getData(registerFormat('Mac-XMSS'))) !== null, result.stderr);
 
 	await setText('Set Variable [ $x ; Value: 1 ]');
 	result = convert();
@@ -227,26 +227,33 @@ async function testCommands() {
 		result.status === 1 && /not valid XML/.test(result.stderr));
 
 	await setText('<fmxmlsnippet type="FMObjectList"><Unknown/></fmxmlsnippet>');
-	result = convert('to-fm');
+	result = convert('--to-fm');
 	check(`an unsupported type fails: ${result.stderr.trim()}`,
 		result.status === 1 && /type Unknown are not supported/.test(result.stderr));
 
-	result = convert('to-text');
+	result = convert('--to-text');
 	check(`to-text without FileMaker objects fails: ${result.stderr.trim()}`,
 		result.status === 1 && /does not contain any FileMaker objects/.test(result.stderr));
 
-	result = convert('to-text', '--indent-char', 'x');
+	result = convert('--to-text', '--indent-char', 'x');
 	check(`a bad option fails: ${result.stderr.trim()}`, result.status === 1);
 
-	result = convertWith({ file: 'FMCLIP_INDENT_CHAR=x\n' }, 'to-text');
+	result = convert('--to-text', '--to-fm');
+	check(`two of --to-text, --to-fm and --formats fail: ${result.stderr.trim()}`,
+		result.status === 1 && /one of --to-text, --to-fm and --formats at most/.test(result.stderr));
+
+	result = convert('to-text');
+	check(`a subcommand, which there are no longer, fails: ${result.stderr.trim()}`, result.status === 1);
+
+	result = convertWith({ file: 'FMCLIP_INDENT_CHAR=x\n' }, '--to-text');
 	check(`a bad value in the settings file fails: ${result.stderr.trim()}`,
 		result.status === 1 && /FMCLIP_INDENT_CHAR/.test(result.stderr));
 
-	result = convertWith({ file: 'FMCLIP_INDENT=space\n' }, 'to-text');
+	result = convertWith({ file: 'FMCLIP_INDENT=space\n' }, '--to-text');
 	check(`an unknown name in the settings file fails: ${result.stderr.trim()}`,
 		result.status === 1 && /FMCLIP_INDENT\b.*doesn't use/.test(result.stderr));
 
-	result = convert('formats');
+	result = convert('--formats');
 	check('formats lists the clipboard',
 		result.status === 0 && /CF_UNICODETEXT\s+kept: text/.test(result.stdout) && /CF_TEXT\s+made by Windows/.test(result.stdout),
 		result.stdout);
@@ -262,13 +269,13 @@ async function testClipboardHeldByAnotherProgram() {
 
 		let holder = await holdClipboard(400, withWindow);
 		let started = Date.now();
-		let result = convert('to-fm');
+		let result = convert('--to-fm');
 		check(`held ${kind} for 0.4 s: waits, then converts (${Date.now() - started} ms)`, result.status === 0, result.stderr);
 		await holder.exited;
 
 		holder = await holdClipboard(3000, withWindow);
 		started = Date.now();
-		result = convert('to-fm');
+		result = convert('--to-fm');
 		check(`held ${kind} for 3 s: gives up after about 1 s (${Date.now() - started} ms): ${result.stderr.trim()}`,
 			result.status === 1 && /Could not open the clipboard/.test(result.stderr));
 		await holder.exited;

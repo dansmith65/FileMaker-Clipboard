@@ -30,18 +30,20 @@ Without `npm link`, run the commands with Node.js and their full path, such as `
 fmclip-convert
 ```
 
-Without a command, it converts whichever way the clipboard needs, like Convert-FMClip.ps1. After an error, it waits for a key, so a window opened by a hotkey stays open. Run it with `--help` for the commands and options:
+By itself, it converts whichever way the clipboard needs, like Convert-FMClip.ps1. After an error, it waits for a key, so a window opened by a hotkey stays open. Run it with `--help` for the options:
 
-| Command | What it does |
+| Option | What it does |
 | --- | --- |
-| *(none)* | FileMaker objects to XML text if the clipboard has any, otherwise XML text to FileMaker objects |
-| `to-text` | FileMaker objects to XML text |
-| `to-fm` | XML text to FileMaker objects |
-| `formats` | Lists the formats on the clipboard, and what converting does with each |
+| *(none of these)* | FileMaker objects to XML text if the clipboard has any, otherwise XML text to FileMaker objects |
+| `--to-text` | FileMaker objects to XML text |
+| `--to-fm` | XML text to FileMaker objects |
+| `--formats` | Lists the formats on the clipboard, and what converting does with each |
+
+Give one of these at most. With one, it doesn't wait for a key after an error, so scripts don't hang.
 
 `--pretty-print true|false`, `--indent-char tab|space|cr|lf` and `--indentation <n>` change how XML text is indented.
 
-On success, it prints the type of objects converted, such as `Step`. On an error, it prints the message to stderr and exits with code 1.
+On success, converting prints nothing. On an error, it prints the message to stderr and exits with code 1.
 
 ### Settings
 
@@ -76,7 +78,7 @@ Environment variables of the same names override the file, and options override 
 fmclip-paste
 ```
 
-When it works, this runs `fmclip-convert` without a command, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip-convert` for converting to text.
+When it works, this runs `fmclip-convert`, which converts whichever way the clipboard needs, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip-convert` for converting to text.
 
 A hotkey that runs it opens a console window, which would get the Ctrl+V. So while that window is in front, fmclip-paste leaves the pasting to a process with no window, which waits for the console window to close and the window the hotkey was pressed in to come back to the front, then pastes there. If the console window is still in front after 3 seconds, as when you type `fmclip-paste` in a terminal, nothing is pasted. Before pasting, it waits for Shift, Ctrl, Alt and the Windows keys to be let go, so that a hotkey's keys still held down don't change the shortcut.
 
@@ -93,7 +95,7 @@ Converting keeps only these formats, and removes everything else, such as HTML, 
 
 Windows makes the other text and picture formats from these, so they aren't kept: Windows makes them again. `CF_TEXT` and `CF_OEMTEXT` come from `CF_UNICODETEXT`, and Windows adds `CF_LOCALE` with it. `CF_BITMAP`, `CF_DIBV5` and `CF_PALETTE` come from `CF_DIB`.
 
-Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, picture and .NET text, and replaces any FileMaker objects. `fmclip-convert formats` shows what converting would do with each format on the clipboard.
+Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, picture and .NET text, and replaces any FileMaker objects. `fmclip-convert --formats` shows what converting would do with each format on the clipboard.
 
 ## Use from other Node.js programs
 
@@ -123,7 +125,7 @@ This runs XML through both Convert-FMClip.ps1's XML functions, `Format-XML` and 
 node test/clipboard-e2e.js
 ```
 
-This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the commands, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times**, and at the end puts back only the text that was on it. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
+This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the options, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times**, and at the end puts back only the text that was on it. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
 
 ## Known differences from Convert-FMClip.ps1
 

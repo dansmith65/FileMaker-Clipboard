@@ -8,15 +8,15 @@ import {
 } from '../src/fm-clipboard.js';
 import { resolveSettings, settingsFile } from '../src/settings.js';
 
-const HELP = `Usage: fmclip-convert [command] [options]
+const HELP = `Usage: fmclip-convert [--to-text | --to-fm | --formats] [options]
 
-Commands:
-  (none)    Convert whichever way the clipboard needs: FileMaker objects to XML text if
-            it has any, otherwise XML text to FileMaker objects. After an error, it waits
-            for a key, so that a window opened by a hotkey stays open.
-  to-text   Convert FileMaker objects to XML text.
-  to-fm     Convert XML text to FileMaker objects.
-  formats   List the formats on the clipboard, and what converting does with each.
+Without --to-text, --to-fm or --formats, it converts whichever way the clipboard needs:
+FileMaker objects to XML text if it has any, otherwise XML text to FileMaker objects. After
+an error, it waits for a key, so that a window opened by a hotkey stays open.
+
+  --to-text    Convert FileMaker objects to XML text.
+  --to-fm      Convert XML text to FileMaker objects.
+  --formats    List the formats on the clipboard, and what converting does with each.
 
 Options for converting to text:
   --pretty-print true|false        Indent the XML. Default: true.
@@ -28,8 +28,8 @@ the settings file, one per line, such as FMCLIP_INDENT_CHAR=space. It is:
   ${settingsFile()}
 Environment variables of the same names override the file, and options override both.
 
-On success, it prints the type of objects converted, such as Step.
-On an error, it prints the message and exits with code 1.`;
+On success, converting prints nothing. On an error, it prints the message and exits with
+code 1.`;
 
 let waitOnError = false;
 
@@ -42,23 +42,26 @@ main().catch(async (error) => {
 });
 
 async function main() {
-	const { values, positionals } = parseArgs({
+	const { values } = parseArgs({
 		options: {
 			'pretty-print': { type: 'string' },
 			'indent-char': { type: 'string' },
 			indentation: { type: 'string' },
+			'to-text': { type: 'boolean' },
+			'to-fm': { type: 'boolean' },
+			formats: { type: 'boolean' },
 			help: { type: 'boolean', short: 'h' },
 		},
-		allowPositionals: true,
 	});
 	if (values.help) {
 		console.log(HELP);
 		return;
 	}
-	if (positionals.length > 1) {
-		throw new Error(`Give one command at most. Run fmclip-convert --help to see how.`);
+	const actions = ['to-text', 'to-fm', 'formats'].filter((action) => values[action]);
+	if (actions.length > 1) {
+		throw new Error(`Give one of --to-text, --to-fm and --formats at most. Run fmclip-convert --help to see how.`);
 	}
-	const command = positionals[0] || 'auto';
+	const action = actions[0] || 'auto';
 
 	const toText = () => {
 		const settings = resolveSettings(values);
@@ -69,22 +72,20 @@ async function main() {
 		});
 	};
 
-	switch (command) {
+	switch (action) {
 		case 'auto':
 			waitOnError = true;
-			console.log(getFMClipboardFormat() ? await toText() : await convertToFMClipboard());
+			await (getFMClipboardFormat() ? toText() : convertToFMClipboard());
 			break;
 		case 'to-text':
-			console.log(await toText());
+			await toText();
 			break;
 		case 'to-fm':
-			console.log(await convertToFMClipboard());
+			await convertToFMClipboard();
 			break;
 		case 'formats':
 			await printFormats();
 			break;
-		default:
-			throw new Error(`Unknown command: ${command}. Run fmclip-convert --help to see the commands.`);
 	}
 }
 

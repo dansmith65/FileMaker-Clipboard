@@ -10,9 +10,9 @@ import { pasteAfterExit } from '../src/win32-paste.js';
 
 const HELP = `Usage: fmclip-paste [options]
 
-Runs fmclip-convert without a command, which converts whichever way the clipboard needs,
-then pastes with Ctrl+V. Run it with a hotkey: it pastes into the window the hotkey was
-pressed in, once its own window has closed.
+Runs fmclip-convert, which converts whichever way the clipboard needs, then pastes with
+Ctrl+V. Run it with a hotkey: it pastes into the window the hotkey was pressed in, once its
+own window has closed.
 
 If converting fails, it doesn't paste: fmclip-convert prints the error and waits for a key.
 
@@ -28,7 +28,7 @@ main().catch((error) => {
 
 async function main() {
 	const args = process.argv.slice(2);
-	const { values, positionals } = parseArgs({
+	const { values } = parseArgs({
 		args,
 		options: {
 			'pretty-print': { type: 'string' },
@@ -36,14 +36,10 @@ async function main() {
 			indentation: { type: 'string' },
 			help: { type: 'boolean', short: 'h' },
 		},
-		allowPositionals: true,
 	});
 	if (values.help) {
 		console.log(HELP);
 		return;
-	}
-	if (positionals.length > 0) {
-		throw new Error('fmclip-paste takes no command. Run fmclip-paste --help to see how.');
 	}
 
 	// fmclip-convert shares this process's console, so its messages show there, and it can wait for a key.
