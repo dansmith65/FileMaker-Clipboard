@@ -35,11 +35,21 @@ export const FM_FORMATS = Object.freeze([
 // Besides FileMaker's own formats, converting keeps only these, if they are on the clipboard, and
 // writes them back in this order, after FileMaker's:
 // - CF_UNICODETEXT, the text. Converting to text replaces it with the XML.
+// - For a picture on a layout, FileMaker adds the picture's file as it was inserted, here PNG, with
+//   three formats that describe it: Mac-FNAM, its file name, scrambled; Mac-SIZE, its width and
+//   height; and Mac-LIST, the Mac names of those three formats. They are written back in
+//   FileMaker's order.
 // - CF_DIB, a picture, and System.String, text for .NET programs. FileMaker adds them for some
 //   objects. Programs that use .NET's clipboard, Convert-FMClip.ps1 among them, also add
 //   System.String to the text they write.
 // Windows makes the other text and picture formats from these, so they aren't kept: Windows makes
 // them again.
+const PICTURE_FORMATS = new Map([
+	['Mac-FNAM', 'kept: FileMaker picture file name'],
+	['PNG', 'kept: picture file'],
+	['Mac-SIZE', 'kept: FileMaker picture size'],
+	['Mac-LIST', 'kept: FileMaker picture formats'],
+]);
 const DOTNET_TEXT = 'System.String';
 const MADE_BY_WINDOWS = new Map([
 	[CF_TEXT, 'made by Windows from CF_UNICODETEXT'],
@@ -52,7 +62,7 @@ const MADE_BY_WINDOWS = new Map([
 
 // The formats FileMaker adds besides its own, in the order they are written back.
 function extraFormatIds() {
-	return [CF_DIB, registerFormat(DOTNET_TEXT)];
+	return [...[...PICTURE_FORMATS.keys()].map(registerFormat), CF_DIB, registerFormat(DOTNET_TEXT)];
 }
 
 const INDENT_CHARS = { tab: '\t', space: ' ', cr: '\r', lf: '\n' };
@@ -71,6 +81,9 @@ export function getFMClipboardFormat() {
 export async function listClipboardFormats() {
 	const notes = new Map(MADE_BY_WINDOWS);
 	notes.set(CF_UNICODETEXT, 'kept: text');
+	for (const [format, note] of PICTURE_FORMATS) {
+		notes.set(registerFormat(format), note);
+	}
 	notes.set(CF_DIB, 'kept: picture');
 	notes.set(registerFormat(DOTNET_TEXT), 'kept: text for .NET programs');
 	for (const { format, type } of FM_FORMATS) {

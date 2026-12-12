@@ -149,7 +149,20 @@ async function testKeptFormats() {
 		valueList: registerFormat('Mac-XMVL'),
 		dotnet: registerFormat('System.String'),
 		html: registerFormat('HTML Format'),
+		fnam: registerFormat('Mac-FNAM'),
+		png: registerFormat('PNG'),
+		size: registerFormat('Mac-SIZE'),
+		list: registerFormat('Mac-LIST'),
 	};
+	// FileMaker's formats for a PNG picture on a layout, as it wrote them for a 120 by 120 picture
+	// named transparency-test.png. The PNG is only its signature: nothing reads it.
+	const picture = [
+		[ids.fnam, Buffer.from('21000000000000010533373b3d3f00152e283b34292a3b283f343923772e3f292e742a343d', 'hex')],
+		[ids.png, Buffer.from('89504e470d0a1a0a', 'hex')],
+		[ids.size, Buffer.from('0400000000780078', 'hex')],
+		[ids.list, Buffer.from('0c000000464e414d504e476653495a45', 'hex')],
+	];
+	const keepsPicture = (data) => picture.every(([id, bytes]) => startsWith(data.get(id), bytes));
 	// A 1 by 1 pixel, 24-bit picture, so Windows can make CF_BITMAP from it.
 	const dib = Buffer.alloc(44);
 	dib.writeUInt32LE(40, 0);
@@ -161,20 +174,20 @@ async function testKeptFormats() {
 	dib[40] = 0xff;
 	const dotnet = Buffer.from('pretend .NET text from FileMaker');
 	const html = Buffer.from('Version:0.9\r\nStartHTML:0\r\n<b>old</b>\0');
-	const keptOrder = 'Mac-XMSS,CF_UNICODETEXT,CF_DIB,System.String';
+	const keptOrder = 'Mac-XMSS,CF_UNICODETEXT,Mac-FNAM,PNG,Mac-SIZE,Mac-LIST,CF_DIB,System.String';
 
 	await writeClipboard([
-		[ids.step, fmData(STEP_XML)], [ids.html, html], [CF_TEXT, Buffer.from('old ANSI text\0', 'latin1')],
+		[ids.step, fmData(STEP_XML)], ...picture, [ids.html, html], [CF_TEXT, Buffer.from('old ANSI text\0', 'latin1')],
 		[CF_UNICODETEXT, text('old text')], [CF_DIB, dib], [ids.dotnet, dotnet],
 	]);
 	let result = convert('--to-text');
 	check('to-text runs, and prints nothing', result.status === 0 && result.stdout === '', result.stderr.trim());
-	let data = await readClipboard([ids.step, CF_DIB, ids.dotnet, CF_TEXT]);
+	let data = await readClipboard([ids.step, ...picture.map(([id]) => id), CF_DIB, ids.dotnet, CF_TEXT]);
 	let names = await formatNames();
-	check(`to-text writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 4).join() === keptOrder);
+	check(`to-text writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 8).join() === keptOrder);
 	check('to-text removes HTML Format', !names.includes('HTML Format'));
-	check('to-text keeps the FileMaker data, CF_DIB and System.String byte for byte',
-		startsWith(data.get(ids.step), fmData(STEP_XML)) && startsWith(data.get(CF_DIB), dib)
+	check('to-text keeps the FileMaker data, the picture formats, CF_DIB and System.String byte for byte',
+		startsWith(data.get(ids.step), fmData(STEP_XML)) && keepsPicture(data) && startsWith(data.get(CF_DIB), dib)
 		&& startsWith(data.get(ids.dotnet), dotnet));
 	const xml = await getText();
 	const ansi = data.has(CF_TEXT) ? data.get(CF_TEXT).toString('latin1').split('\0')[0] : '';
@@ -184,21 +197,21 @@ async function testKeptFormats() {
 	check('Windows offers CF_BITMAP, made from CF_DIB', hasFormat(CF_BITMAP));
 
 	await writeClipboard([
-		[ids.valueList, fmData('<a/>')], [ids.html, html],
+		[ids.valueList, fmData('<a/>')], ...picture, [ids.html, html],
 		[CF_UNICODETEXT, text(STEP_XML)], [CF_DIB, dib], [ids.dotnet, dotnet],
 	]);
 	result = convert('--to-fm');
 	check('to-fm runs', result.status === 0, result.stderr.trim());
-	data = await readClipboard([CF_DIB, ids.dotnet]);
+	data = await readClipboard([...picture.map(([id]) => id), CF_DIB, ids.dotnet]);
 	names = await formatNames();
-	check(`to-fm writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 4).join() === keptOrder);
+	check(`to-fm writes the kept formats in order: ${names.join(', ')}`, names.slice(0, 8).join() === keptOrder);
 	check('to-fm removes HTML Format and the old FileMaker format', !names.includes('HTML Format') && !names.includes('Mac-XMVL'));
-	check('to-fm keeps the text, CF_DIB and System.String byte for byte',
-		(await getText()) === STEP_XML && startsWith(data.get(CF_DIB), dib) && startsWith(data.get(ids.dotnet), dotnet));
+	check('to-fm keeps the text, the picture formats, CF_DIB and System.String byte for byte',
+		(await getText()) === STEP_XML && keepsPicture(data) && startsWith(data.get(CF_DIB), dib) && startsWith(data.get(ids.dotnet), dotnet));
 
 	result = convert('--formats');
 	check('formats says what converting does with each format',
-		/CF_DIB\s+kept: picture/.test(result.stdout)
+		/CF_DIB\s+kept: picture/.test(result.stdout) && /PNG\s+kept: picture file/.test(result.stdout)
 		&& /CF_BITMAP\s+made by Windows from CF_DIB/.test(result.stdout)
 		&& /System\.String\s+kept: text for \.NET programs/.test(result.stdout),
 		result.stdout);

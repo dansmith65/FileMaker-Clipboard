@@ -90,12 +90,13 @@ Converting keeps only these formats, and removes everything else, such as HTML, 
 
 - FileMaker's formats: `Mac-XMTB`, `Mac-XMFN`, `Mac-XMFD`, `Mac-XML2`, `Mac-XMSS`, `Mac-XMSC`, `Mac-` and `Mac-XMVL`
 - `CF_UNICODETEXT`: the text
+- `Mac-FNAM`, `PNG`, `Mac-SIZE` and `Mac-LIST`: for a PNG picture on a layout, FileMaker adds the picture file as it was inserted, its file name, its size, and a list of those formats. Only PNG has been checked: other kinds of picture file may add formats that aren't kept yet.
 - `CF_DIB`: a picture, which FileMaker adds for some objects
 - `System.String`: text for .NET programs, which FileMaker adds for some objects. Programs that use .NET's clipboard, Convert-FMClip.ps1 among them, also add it to the text they write.
 
 Windows makes the other text and picture formats from these, so they aren't kept: Windows makes them again. `CF_TEXT` and `CF_OEMTEXT` come from `CF_UNICODETEXT`, and Windows adds `CF_LOCALE` with it. `CF_BITMAP`, `CF_DIBV5` and `CF_PALETTE` come from `CF_DIB`.
 
-Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, picture and .NET text, and replaces any FileMaker objects. `fmclip-convert --formats` shows what converting would do with each format on the clipboard.
+Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, pictures and .NET text, and replaces any FileMaker objects. `fmclip-convert --formats` shows what converting would do with each format on the clipboard.
 
 ## Use from other Node.js programs
 
