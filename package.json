@@ -3,10 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "description": "Convert FileMaker objects on the Windows clipboard to and from XML text.",
+  "license": "MIT",
   "type": "module",
   "exports": "./src/fm-clipboard.js",
   "bin": {
-    "fmclip": "bin/fmclip.js"
+    "fmclip": "bin/fmclip.js",
+    "fmclip-paste": "bin/fmclip-paste.js"
   },
   "engines": {
     "node": ">=16.17"

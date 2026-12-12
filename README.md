@@ -11,18 +11,23 @@ It supports every version the Node.js project supports (22, 24 and 26, as of Dec
 
 ## Install
 
-In this folder:
+Clone or download this repository, then in its folder:
 
 ```
 npm install
+npm link
 ```
 
-koffi has an install script that builds it from source if no prebuilt binary fits. Windows always gets a prebuilt binary, so `package.json` denies the script in `allowScripts`.
+`npm install` installs the packages fmclip uses, koffi and sax. koffi has an install script that builds it from source if no prebuilt binary fits. Windows always gets a prebuilt binary, so `package.json` denies the script in `allowScripts`.
+
+`npm link` adds the commands `fmclip` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. They run the code in this folder, so changes here take effect without installing again. `npm uninstall -g fmclip` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, run `npm link` again after switching versions.
+
+Without `npm link`, run the commands with Node.js and their full path, such as `node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip.js"`.
 
 ## Use
 
 ```
-node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip.js"
+fmclip
 ```
 
 Without a command, it converts whichever way the clipboard needs, like Convert-FMClip.ps1. After an error, it waits for a key, so a window opened by a hotkey stays open. Run it with `--help` for the commands and options:
@@ -37,6 +42,20 @@ Without a command, it converts whichever way the clipboard needs, like Convert-F
 `--pretty-print true|false`, `--indent-char tab|space|cr|lf` and `--indentation <n>` change how XML text is indented. These environment variables change the defaults: `Convert-FMClip.prettyPrint` (true or false), `Convert-FMClip.prettyPrintChar` (tab, space, cr or lf) and `Convert-FMClip.prettyPrintIndentation`. They are the ones Convert-FMClip.ps1 uses, which its `Set-Configuration.ps1` sets. Unlike Convert-FMClip.ps1, options override them.
 
 On success, it prints the type of objects converted, such as `Step`. On an error, it prints the message to stderr and exits with code 1.
+
+## Paste after converting
+
+**This doesn't work yet.** It converts, but the terminal window ends up in front, so the result isn't pasted where the hotkey was pressed. Until it's fixed, run `fmclip` and paste yourself.
+
+```
+fmclip-paste
+```
+
+When it works, this runs `fmclip` without a command, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip` for converting to text.
+
+A hotkey that runs it opens a console window, which would get the Ctrl+V. So while that window is in front, fmclip-paste leaves the pasting to a process with no window, which waits for the console window to close and the window the hotkey was pressed in to come back to the front, then pastes there. If the console window is still in front after 3 seconds, as when you type `fmclip-paste` in a terminal, nothing is pasted. Before pasting, it waits for Shift, Ctrl, Alt and the Windows keys to be let go, so that a hotkey's keys still held down don't change the shortcut.
+
+If converting fails, nothing is pasted, and the window stays open with the error until you press a key.
 
 ## What stays on the clipboard
 
@@ -87,3 +106,7 @@ This runs the `fmclip` command through the real clipboard: the data each convers
 - A `<!DOCTYPE>` is refused. FileMaker never writes one.
 - A few kinds of malformed XML that .NET refuses are accepted: a repeated attribute (the first one is kept), and `<` inside an attribute value.
 - Line and position numbers in error messages can differ.
+
+## License
+
+MIT: see [LICENSE](LICENSE).
