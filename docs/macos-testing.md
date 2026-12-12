@@ -4,7 +4,7 @@ The macOS code was written on Windows on 2026-12-11, from [FmClipTools](https://
 
 ## Rules for whoever does the testing
 
-These apply to a person or to Claude Code. To start in Claude Code, check out the `dev` branch, open the repo folder, and say: "Read docs/macos-testing.md and follow it."
+These apply to a person or to Claude Code. To start in Claude Code, open the repo folder and say: "Read docs/macos-testing.md and follow it."
 
 - Go through the steps below in order, together with the person at the Mac. That person does the FileMaker side. Before each command, say exactly what to copy in FileMaker, and wait until they say it's ready.
 - Before running anything that replaces the clipboard, say so, so the person can save what's on it first.
@@ -13,7 +13,7 @@ These apply to a person or to Claude Code. To start in Claude Code, check out th
 - Don't change the Windows files (`src/win32-*.js`). If a shared file needs a change (`src/fm-objects.js`, `src/xml.js` or `src/fm-clipboard.js`), say so first: the Windows tests will need to run again. `test/clipboard-e2e.js` and `test/compare-with-powershell.js` only run on Windows.
 - Node.js 20.12 is the oldest supported version. Don't use a newer API, or raise that version, without asking.
 - Don't change the FmClipTools clone (step 7). Only read it.
-- Work on the `dev` branch. Don't commit or push until asked.
+- Work on the `main` branch. Don't commit or push until asked.
 
 ## How it works
 
