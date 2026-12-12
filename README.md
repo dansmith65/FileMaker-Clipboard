@@ -1,10 +1,12 @@
 # filemaker-clipboard (proof of concept)
 
-A Node.js version of `Convert-FMClip.ps1` from [FileMaker-PowerShell-Clipboard](https://github.com/dansmith65/FileMaker-PowerShell-Clipboard): it converts FileMaker objects on the Windows clipboard to XML text, and XML text back to FileMaker objects. It produces the same text and the same FileMaker data as that project's `Convert-FMClip.ps1`, and has no execution policy to deal with. macOS support is planned.
+A Node.js version of `Convert-FMClip.ps1` from [FileMaker-PowerShell-Clipboard](https://github.com/dansmith65/FileMaker-PowerShell-Clipboard): it converts FileMaker objects on the Windows clipboard to XML text, and XML text back to FileMaker objects. It produces the same text and the same FileMaker data as that project's `Convert-FMClip.ps1`, and has no execution policy to deal with.
+
+On macOS, it reads and writes the clipboard the way [FmClipTools](https://github.com/DanShockley/FmClipTools) does. **The macOS code is written but hasn't been run on a Mac yet**, so expect problems there. [docs/macos-testing.md](docs/macos-testing.md) says how it works and what to check.
 
 ## Requirements
 
-- Windows
+- Windows, or macOS (not tested yet)
 - [Node.js](https://nodejs.org/) **20.12 or later**. Tested on 20.19, 22, 24 and 26; not yet on 20.12.
 
 It supports every version the Node.js project supports (22, 24 and 26, as of December 2026), and keeps working on older versions until there is a compelling reason to drop them. 20.12 is the oldest that works: it's the first with `util.parseEnv`, which reads the settings file.
@@ -18,7 +20,7 @@ npm install
 npm link
 ```
 
-`npm install` installs the packages it uses, koffi and sax. koffi has an install script that builds it from source if no prebuilt binary fits. Windows always gets a prebuilt binary, so `package.json` denies the script in `allowScripts`.
+`npm install` installs the packages it uses, koffi and sax. koffi, which calls Windows' own functions, is only used on Windows. It has an install script that builds it from source if no prebuilt binary fits. Windows and macOS always get a prebuilt binary, so `package.json` denies the script in `allowScripts`.
 
 `npm link` adds the commands `fmclip-convert` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. They run the code in this folder, so changes here take effect without installing again. `npm uninstall -g filemaker-clipboard` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, run `npm link` again after switching versions.
 
@@ -45,6 +47,8 @@ Give one of these at most. With one, it doesn't wait for a key after an error, s
 
 On success, converting prints nothing. On an error, it prints the message to stderr and exits with code 1.
 
+On macOS, indented XML text has LF line breaks; on Windows, CRLF, as Convert-FMClip.ps1 writes. On both, the text has no XML declaration. On macOS, it runs AppleScript with `osascript` to use the clipboard, as FmClipTools does, so each conversion takes a moment longer than on Windows.
+
 ### Settings
 
 To change the defaults, create a settings file, `.env` in a folder named `filemaker-clipboard`, after the package, in your settings folder:
@@ -52,7 +56,7 @@ To change the defaults, create a settings file, `.env` in a folder named `filema
 | Platform | Settings file |
 | --- | --- |
 | Windows | `%APPDATA%\filemaker-clipboard\.env` |
-| macOS (planned) | `~/.config/filemaker-clipboard/.env`, or `$XDG_CONFIG_HOME/filemaker-clipboard/.env` if that is set |
+| macOS | `~/.config/filemaker-clipboard/.env`, or `$XDG_CONFIG_HOME/filemaker-clipboard/.env` if that is set |
 
 It's in your own folder, not the package's, so installing a new version keeps it. Put one setting on each line:
 
@@ -84,9 +88,11 @@ A hotkey that runs it opens a console window, which would get the Ctrl+V. So whi
 
 If converting fails, nothing is pasted, and the window stays open with the error until you press a key.
 
+On macOS (not tested yet), it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. System Events sends the keys, so macOS asks once to give the program that runs it, such as the hotkey tool or Terminal, Accessibility permission. Run from Terminal, it pastes into Terminal.
+
 ## What stays on the clipboard
 
-Converting keeps only these formats, and removes everything else, such as HTML, which would no longer match the text:
+On Windows, converting keeps only these formats, and removes everything else, such as HTML, which would no longer match the text:
 
 - FileMaker's formats: `Mac-XMTB`, `Mac-XMFN`, `Mac-XMFD`, `Mac-XML2`, `Mac-XMSS`, `Mac-XMSC`, `Mac-` and `Mac-XMVL`
 - `CF_UNICODETEXT`: the text
@@ -97,6 +103,12 @@ Converting keeps only these formats, and removes everything else, such as HTML, 
 Windows makes the other text and picture formats from these, so they aren't kept: Windows makes them again. `CF_TEXT` and `CF_OEMTEXT` come from `CF_UNICODETEXT`, and Windows adds `CF_LOCALE` with it. `CF_BITMAP`, `CF_DIBV5` and `CF_PALETTE` come from `CF_DIB`.
 
 Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, pictures and .NET text, and replaces any FileMaker objects. `fmclip-convert --formats` shows what converting would do with each format on the clipboard.
+
+### On macOS (not tested yet)
+
+FileMaker's formats on macOS are AppleScript classes: `«class XMTB»`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, and themes are the pasteboard type `dyn.agk8u`. Converting keeps FileMaker's format, the text, and the classes `FNAM`, `PNGf` (PNG) and `SIZE`, the Mac versions of the picture formats FileMaker adds on Windows. Whether FileMaker adds those on macOS, or others, hasn't been checked yet. `fmclip-convert --formats` lists the pasteboard types, then AppleScript's names for them, with what converting does with each.
+
+FileMaker 11's layout format, `XMLO`, isn't supported: layouts are always written as `XML2`.
 
 ## Use from other Node.js programs
 
@@ -114,7 +126,7 @@ console.log(`Converted ${type} ${direction}`); // such as: Converted Step to-tex
 | `convertFMClipboard({ prettyPrint, indentChar, indentation })` | Converts whichever way the clipboard needs: FileMaker objects to XML text if it has any, otherwise the clipboard text to FileMaker objects. The options are `convertFromFMClipboard`'s, used only when converting to text. Returns `{ direction, type }`: `direction` is `'to-text'` or `'to-fm'`. | no option |
 | `convertFromFMClipboard({ prettyPrint, indentChar, indentation })` | Converts FileMaker objects on the clipboard to XML text. Indents only if `prettyPrint` is `true`; `indentChar` is `tab`, `space`, `cr` or `lf`, and `indentation` is how many per level. | `--to-text` |
 | `convertToFMClipboard({ xml })` | Converts XML text to FileMaker objects. Without `xml`, it converts the clipboard text; with it, it replaces the clipboard with the FileMaker objects and that XML as text. | `--to-fm` |
-| `getFMClipboardFormat()` | Tells whether the clipboard has FileMaker objects: `{ format, type }`, such as `{ format: 'Mac-XMSS', type: 'Step' }`, or `null`. | `convertFMClipboard`, to choose the direction |
+| `getFMClipboardFormat()` | Tells whether the clipboard has FileMaker objects: `{ format, type }`, such as `{ format: 'Mac-XMSS', type: 'Step' }` (`'XMSS'` on macOS), or `null`. | `convertFMClipboard`, to choose the direction |
 
 The three conversions are async, and throw an `Error` with a message to show a user. `convertFromFMClipboard` and `convertToFMClipboard` return the type of objects converted, such as `'Step'`. They all ignore the settings file and environment variables: pass what you want.
 

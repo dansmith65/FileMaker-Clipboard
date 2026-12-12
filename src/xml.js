@@ -12,7 +12,8 @@
 //   elements that contain text: their content is written as it is.
 // - There is no XML declaration (OmitXmlDeclaration), even if the document had one. Without that
 //   setting, .NET would add <?xml version="1.0" encoding="utf-16"?>, because it writes to a
-//   UTF-16 string; FileMaker's own XML has no declaration.
+//   UTF-16 string. FileMaker pastes XML without a declaration, although its own layout data
+//   has one (<?xml version="1.0" encoding="UTF-8"?>).
 
 import sax from 'sax';
 
@@ -144,9 +145,10 @@ export function parseXml(xml, source) {
 
 /**
  * Writes a tree from parseXml as text. Without indentChars, the text is minified: nothing is
- * added between nodes. With them, it is indented one indentChars per level, with CRLF line breaks.
+ * added between nodes. With them, it is indented one indentChars per level, with newLine line
+ * breaks: CRLF by default, as .NET writes.
  */
-export function formatXml(document, indentChars = '') {
+export function formatXml(document, indentChars = '', newLine = NEW_LINE) {
 	const indent = indentChars !== '';
 	let text = '';
 	// Where the last text ended. If it is text.length, nothing has been written since, and .NET
@@ -159,7 +161,7 @@ export function formatXml(document, indentChars = '') {
 
 	const indentHere = () => {
 		if (indent && !mixed && textEnd !== text.length) {
-			text += NEW_LINE + indentChars.repeat(level);
+			text += newLine + indentChars.repeat(level);
 		}
 	};
 	const writeText = (value) => {

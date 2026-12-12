@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Converts FileMaker objects on the Windows clipboard to and from XML text, like Convert-FMClip.ps1.
+// Converts FileMaker objects on the clipboard to and from XML text, like Convert-FMClip.ps1 on
+// Windows and FmClipTools on macOS.
 // Run it with --help to see how.
 
 import { parseArgs } from 'node:util';

@@ -2,7 +2,7 @@
   "name": "filemaker-clipboard",
   "version": "0.1.0",
   "private": true,
-  "description": "Convert FileMaker objects on the Windows clipboard to and from XML text.",
+  "description": "Convert FileMaker objects on the clipboard to and from XML text, on Windows and macOS.",
   "license": "MIT",
   "type": "module",
   "exports": "./src/fm-clipboard.js",
@@ -14,7 +14,8 @@
     "node": ">=20.12"
   },
   "os": [
-    "win32"
+    "win32",
+    "darwin"
   ],
   "dependencies": {
     "koffi": "^3.5.0",

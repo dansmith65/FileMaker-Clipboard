@@ -1,18 +1,18 @@
 #!/usr/bin/env node
-// Runs fmclip-convert, then pastes with Ctrl+V, like ConvertAndPaste.vbs in FileMaker-PowerShell-Clipboard.
+// Runs fmclip-convert, then pastes with Ctrl+V (Cmd+V on macOS), like ConvertAndPaste.vbs in
+// FileMaker-PowerShell-Clipboard.
 // Run it with --help to see how.
 
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { pasteAfterExit } from '../src/win32-paste.js';
 
 const HELP = `Usage: fmclip-paste [options]
 
 Runs fmclip-convert, which converts whichever way the clipboard needs, then pastes with
-Ctrl+V. Run it with a hotkey: it pastes into the window the hotkey was pressed in, once its
-own window has closed.
+Ctrl+V (Cmd+V on macOS). Run it with a hotkey: it pastes into the window the hotkey was
+pressed in, once its own window, if it has one, has closed.
 
 If converting fails, it doesn't paste: fmclip-convert prints the error and waits for a key.
 
@@ -49,5 +49,7 @@ async function main() {
 		process.exitCode = code === null ? 1 : code;
 		return;
 	}
+	// Loaded only now, for this platform: win32-paste.js loads Windows' user32.dll.
+	const { pasteAfterExit } = await import(process.platform === 'darwin' ? '../src/darwin-paste.js' : '../src/win32-paste.js');
 	await pasteAfterExit();
 }
