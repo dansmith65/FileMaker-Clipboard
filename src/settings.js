@@ -32,6 +32,53 @@ export function settingsFile() {
 }
 
 /**
+ * Creates the settings file, with every setting commented out, unless it already exists: it never
+ * changes a file that does. Returns { file, created }: the file's path, and whether it created it.
+ * Throws if it can't create the file.
+ */
+export function createSettingsFile() {
+	const file = settingsFile();
+	try {
+		fs.mkdirSync(path.dirname(file), { recursive: true });
+		// wx: fails if the file exists, even if another program has just created it.
+		fs.writeFileSync(file, settingsTemplate(), { flag: 'wx' });
+	}
+	catch (error) {
+		if (error.code === 'EEXIST') {
+			return { file, created: false };
+		}
+		throw new Error(`Could not create the settings file ${file}: ${error.message}`);
+	}
+	return { file, created: true };
+}
+
+// The text of a new settings file: comments only, so every setting keeps its default. With the
+// platform's line breaks, for Windows editors that still want CRLF.
+function settingsTemplate() {
+	const fallback = (variable) => SETTINGS.find((setting) => setting.variable === variable).fallback;
+	return [
+		'# Settings for fmclip-convert and fmclip-paste, from the filemaker-clipboard package.',
+		'# To change one, remove the # at the start of its line, then change its value.',
+		'# Environment variables of the same names override this file, and options override both.',
+		'# A name that isn\'t one of these settings is an error, so that a typing mistake is noticed.',
+		'',
+		'# Indent XML text: true or false.',
+		`# FMCLIP_PRETTY_PRINT=${fallback('FMCLIP_PRETTY_PRINT')}`,
+		'',
+		'# What to indent with: tab, space, cr or lf.',
+		`# FMCLIP_INDENT_CHAR=${fallback('FMCLIP_INDENT_CHAR')}`,
+		'',
+		'# How many of those per level: a whole number, 0 or more.',
+		`# FMCLIP_INDENTATION=${fallback('FMCLIP_INDENTATION')}`,
+		'',
+		'# Show errors in a dialog too: true or false. Scripts that run fmclip-convert should turn',
+		'# it off with --error-dialog false, or they wait until someone closes the dialog.',
+		`# FMCLIP_ERROR_DIALOG=${fallback('FMCLIP_ERROR_DIALOG')}`,
+		'',
+	].join(os.EOL);
+}
+
+/**
  * Returns the value of each setting, by option name, as a string. values holds the options given,
  * as parseArgs returns them. Throws if the settings file can't be read, or has a name that isn't
  * a setting, which is likely a typing mistake.

@@ -24,10 +24,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseEnv } from 'node:util';
 import {
 	CF_BITMAP, CF_DIB, CF_TEXT, CF_UNICODETEXT,
 	hasFormat, listFormats, readClipboard, registerFormat, writeClipboard,
 } from '../src/win32-clipboard.js';
+import { SETTINGS } from '../src/settings.js';
 import { findConvertFMClip, runPowerShell, testEnvironment } from './reference.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -269,8 +271,22 @@ async function testCommands() {
 	check(`a bad option fails: ${result.stderr.trim()}`, result.status === 1);
 
 	result = convert('--to-text', '--to-fm');
-	check(`two of --to-text, --to-fm and --formats fail: ${result.stderr.trim()}`,
-		result.status === 1 && /one of --to-text, --to-fm and --formats at most/.test(result.stderr));
+	check(`two of --to-text, --to-fm, --formats and --init-settings fail: ${result.stderr.trim()}`,
+		result.status === 1 && /one of --to-text, --to-fm, --formats and --init-settings at most/.test(result.stderr));
+
+	result = convert('--init-settings');
+	const created = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, 'utf8') : '';
+	check('init-settings creates a settings file of comments only, with every setting, and prints where it is',
+		result.status === 0 && result.stdout.includes(settingsPath) && /^Created/.test(result.stdout)
+			&& Object.keys(parseEnv(created)).length === 0
+			&& SETTINGS.every(({ variable, fallback }) => created.includes(`# ${variable}=${fallback}`)),
+		created);
+
+	result = convertWith({ file: 'FMCLIP_INDENT=space\n' }, '--init-settings');
+	check('init-settings leaves a settings file that exists, even one with a mistake, and prints where it is',
+		result.status === 0 && result.stdout.includes(settingsPath) && /already exists/.test(result.stdout)
+			&& fs.readFileSync(settingsPath, 'utf8') === 'FMCLIP_INDENT=space\n',
+		result.stdout + result.stderr);
 
 	result = convert('to-text');
 	check(`a subcommand, which there are no longer, fails: ${result.stderr.trim()}`, result.status === 1);

@@ -8,16 +8,19 @@ import {
 	convertFMClipboard, convertFromFMClipboard, convertToFMClipboard, listClipboardFormats,
 } from '../src/fm-clipboard.js';
 import { errorLogFile, formatLine, reportError } from '../src/error-report.js';
-import { resolveOptions, SETTING_OPTIONS, settingsFile } from '../src/settings.js';
+import { createSettingsFile, resolveOptions, SETTING_OPTIONS, settingsFile } from '../src/settings.js';
 
-const HELP = `Usage: fmclip-convert [--to-text | --to-fm | --formats] [options]
+const HELP = `Usage: fmclip-convert [--to-text | --to-fm | --formats | --init-settings] [options]
 
-Without --to-text, --to-fm or --formats, it converts whichever way the clipboard needs:
+Without any of those, it converts whichever way the clipboard needs:
 FileMaker objects to XML text if it has any, otherwise XML text to FileMaker objects.
 
   --to-text    Convert FileMaker objects to XML text.
   --to-fm      Convert XML text to FileMaker objects.
   --formats    List the formats on the clipboard, and what converting does with each.
+  --init-settings
+               Create the settings file, with every setting commented out, and print
+               where it is. If it already exists, print where it is and leave it as it is.
 
 Options for converting to text:
   --pretty-print true|false        Indent the XML. Default: true.
@@ -28,7 +31,8 @@ Other options:
   --error-dialog true|false        Show errors in a dialog too. Default: true.
 
 To change the defaults, set FMCLIP_PRETTY_PRINT, FMCLIP_INDENT_CHAR, FMCLIP_INDENTATION or
-FMCLIP_ERROR_DIALOG in the settings file, one per line, such as FMCLIP_INDENT_CHAR=space. It is:
+FMCLIP_ERROR_DIALOG in the settings file, one per line, such as FMCLIP_INDENT_CHAR=space.
+--init-settings creates it, with each setting explained. It is:
   ${settingsFile()}
 Environment variables of the same names override the file, and options override both.
 
@@ -49,6 +53,7 @@ async function main() {
 			'to-text': { type: 'boolean' },
 			'to-fm': { type: 'boolean' },
 			formats: { type: 'boolean' },
+			'init-settings': { type: 'boolean' },
 			help: { type: 'boolean', short: 'h' },
 		},
 	});
@@ -56,11 +61,19 @@ async function main() {
 		console.log(HELP);
 		return;
 	}
-	const actions = ['to-text', 'to-fm', 'formats'].filter((action) => values[action]);
+	const actions = ['to-text', 'to-fm', 'formats', 'init-settings'].filter((action) => values[action]);
 	if (actions.length > 1) {
-		throw new Error(`Give one of --to-text, --to-fm and --formats at most. Run fmclip-convert --help to see how.`);
+		throw new Error(`Give one of --to-text, --to-fm, --formats and --init-settings at most. Run fmclip-convert --help to see how.`);
 	}
 	const action = actions[0] || 'auto';
+	if (action === 'init-settings') {
+		// It doesn't read the settings, so that it still says where the file is if it has a mistake.
+		const { file, created } = createSettingsFile();
+		console.log(created
+			? `Created the settings file, with every setting commented out:\n  ${file}`
+			: `The settings file already exists, and was left as it is:\n  ${file}`);
+		return;
+	}
 	// Every action reads the settings, for error-dialog, so a mistake in them shows up at once.
 	const { text } = resolveOptions(values);
 

@@ -61,6 +61,7 @@ This file is committed (since 2026-12-13, when the user asked; it was CLAUDE.loc
   - **Print nothing on success.** Errors still go to stderr with exit code 1. `--formats` still prints its list, since that's what it's for. The e2e test and the README say it prints the type: change both.
   - **Wait for a key after an error: as now**, which with flags means: only with no `--to-text`/`--to-fm`/`--formats`, and only in a terminal.
 - Prompt logging: the user said "Not now"; the hook asks again next session.
+- **A commented settings file on request only** (the user, 2026-12-13): not from `npm install` (they asked, then decided against a `postinstall` script), but from `fmclip-convert --init-settings`, which creates it (every setting commented out, platform line breaks), never changes an existing one, prints where it is, and doesn't read it. Checked on Node 20.19 to 26 with a temporary APPDATA; its two e2e checks passed on Node 26 (2026-12-13, the user OK'd the run; the whole e2e test passed). Committed (the user asked); not pushed. No `npm run init-settings` script either (the user chose the option over it): it would only work inside the clone. Found while checking: npm 11.21 runs a package's own `postinstall` silently from its own folder, and still runs a dependency's or a global install's unapproved one, with a warning.
 
 ## Open items
 

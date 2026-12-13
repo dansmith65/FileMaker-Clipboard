@@ -40,6 +40,7 @@ By itself, it converts whichever way the clipboard needs, like Convert-FMClip.ps
 | `--to-text` | FileMaker objects to XML text |
 | `--to-fm` | XML text to FileMaker objects |
 | `--formats` | Lists the formats on the clipboard, and what converting does with each |
+| `--init-settings` | Creates the settings file below, with each setting explained and commented out, and prints where it is. It never changes a file that already exists: it only prints where it is. |
 
 Give one of these at most.
 
@@ -60,14 +61,14 @@ On macOS, indented XML text has LF line breaks; on Windows, CRLF, as Convert-FMC
 
 ### Settings
 
-To change the defaults, create a settings file, `.env` in a folder named `filemaker-clipboard`, after the package, in your settings folder:
+To change the defaults, create a settings file, `.env` in a folder named `filemaker-clipboard`, after the package, in your settings folder. `fmclip-convert --init-settings` creates it for you, with each setting explained and commented out, and prints where it is. Installing doesn't create it.
 
 | Platform | Settings file |
 | --- | --- |
 | Windows | `%APPDATA%\filemaker-clipboard\.env` |
 | macOS | `~/.config/filemaker-clipboard/.env`, or `$XDG_CONFIG_HOME/filemaker-clipboard/.env` if that is set |
 
-It's in your own folder, not the package's, so installing a new version keeps it. Put one setting on each line:
+It's in your own folder, not the package's, so installing a new version keeps it. Put one setting on each line (a line that starts with `#` is a comment):
 
 ```
 FMCLIP_PRETTY_PRINT=true
@@ -82,7 +83,7 @@ FMCLIP_INDENTATION=2
 | `FMCLIP_INDENTATION` | a whole number, 0 or more | `1` | `--indentation` |
 | `FMCLIP_ERROR_DIALOG` | `true` or `false`: show errors in a dialog | `true` | `--error-dialog` |
 
-Environment variables of the same names override the file, and options override both. Both commands read them. `fmclip-convert --help` shows where the file is. If the file can't be read, or has a name that isn't a setting, every command fails. It then shows the error in a dialog, even if the file turns the dialog off. Only the option or the environment variable can turn it off then. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. It doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
+Environment variables of the same names override the file, and options override both. Both commands read them. `fmclip-convert --help` shows where the file is. If the file can't be read, or has a name that isn't a setting, every command fails, except `--init-settings`, which doesn't read it. It then shows the error in a dialog, even if the file turns the dialog off. Only the option or the environment variable can turn it off then. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. It doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
 
 ## Paste after converting
 
