@@ -3,5 +3,5 @@ node_modules/
 # Where the tests find the projects they compare against: see test/config.example.json.
 test/config.local.json
 
-# Notes for Claude Code: local only.
+# Claude Code's notes for one machine only. The shared notes are CLAUDE.md.
 CLAUDE.local.md
