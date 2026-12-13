@@ -1,79 +1,115 @@
-// Reads and writes the macOS clipboard by running darwin-pasteboard.applescript with osascript.
-// NOT TESTED YET: written on Windows. See darwin-pasteboard.applescript for how it works.
+// Reads and writes the macOS clipboard through NSPasteboard, using koffi to call the Objective-C
+// runtime in this process, as the Windows code calls user32.
 //
-// Data goes between the two through files in a temporary folder, so bytes arrive as they are.
+// Formats are named by pasteboard type, such as "com.filemaker.data.size", or by a classic Mac
+// four-character code, such as "XMSS", which macOS names "CorePasteboardFlavorType 0x584D5353".
+// FileMaker's formats are such codes: macOS lists each under that name and a dynamic type, such
+// as "dyn.ah62d4rv4gk8zuxnxnq", and either name reads the same data. AppleScript calls them
+// classes, «class XMSS».
 
-import { execFile, execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import koffi from 'koffi';
 
-const SCRIPT = fileURLToPath(new URL('./darwin-pasteboard.applescript', import.meta.url));
-const execFileAsync = promisify(execFile);
+const objc = koffi.load('/usr/lib/libobjc.A.dylib');
+// Loading AppKit registers NSPasteboard with the runtime.
+koffi.load('/System/Library/Frameworks/AppKit.framework/AppKit');
+
+const objc_getClass = objc.func('void *objc_getClass(const char *name)');
+const sel_registerName = objc.func('void *sel_registerName(const char *name)');
+const objc_autoreleasePoolPush = objc.func('void *objc_autoreleasePoolPush(void)');
+const objc_autoreleasePoolPop = objc.func('void objc_autoreleasePoolPop(void *pool)');
+
+// objc_msgSend, declared once for each method signature used: the receiver, the selector, then
+// the method's arguments.
+const send = (result, ...args) => objc.func('objc_msgSend', result, ['void *', 'void *', ...args]);
+const sendObject = send('void *');
+const sendObjectWithObject = send('void *', 'void *');
+const sendObjectWithString = send('void *', 'const char *');
+const sendObjectWithBytes = send('void *', 'const uint8_t *', 'uint64_t');
+const sendObjectWithIndex = send('void *', 'uint64_t');
+const sendInteger = send('uint64_t');
+const sendString = send('const char *');
+const sendBoolWithObjects = send('bool', 'void *', 'void *');
+const sendGetBytes = send('void', 'uint8_t *', 'uint64_t');
+
+const selectors = new Map();
+function sel(name) {
+	if (!selectors.has(name)) {
+		selectors.set(name, sel_registerName(name));
+	}
+	return selectors.get(name);
+}
+
 const CLASS_CODE = /^[A-Za-z0-9 ]{4}$/;
-// A pasteboard type with no class, such as com.filemaker.data.size. It is also a file name.
-const PASTEBOARD_TYPE = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
+// NSPasteboardTypeString.
+const TEXT_TYPE = 'public.utf8-plain-text';
 
 /**
- * What is on the clipboard, without the data: { types, classes }. types are the pasteboard types,
- * in order. classes are AppleScript's clipboard info, in order: { name, code, size }, where name
- * is the class as AppleScript writes it, such as "«class XMSS»" or "string", and code is its
- * four-character code if AppleScript writes it as «class code», and otherwise null.
- *
+ * What is on the clipboard, without the data: { types }, the pasteboard types, in order.
  * It is synchronous, so that getFMClipboardFormat can be, as on Windows.
  */
 export function getClipboardInfo() {
-	const output = runSync(['info']);
-	const types = [];
-	const classes = [];
-	for (const line of output.split('\n')) {
-		const [kind, name, size] = line.split('\t');
-		if (kind === 'type') {
-			types.push(name);
-		}
-		else if (kind === 'class') {
-			const match = /^«class (.{4})»$/.exec(name);
-			classes.push({ name, code: match ? match[1] : null, size: Number(size) });
-		}
-	}
-	return { types, classes };
+	return withPool(() => {
+		const types = sendObject(generalPasteboard(), sel('types'));
+		return { types: types ? stringsOf(types) : [] };
+	});
 }
 
 /**
- * Reads formats from the clipboard: names are four-character class codes, such as "XMSS",
- * pasteboard types, such as "com.filemaker.data.size", "theme" or "text". Returns a Map from name
- * to a Buffer, with the names the clipboard has.
+ * Reads formats from the clipboard: names are pasteboard types, such as "com.filemaker.data.size",
+ * four-character codes, such as "XMSS", or "text", the clipboard's text, as UTF-8. Returns a Map
+ * from name to a Buffer, with the names the clipboard has.
  */
 export async function readClipboard(names) {
-	names.forEach(checkName);
-	return withFolder(async (folder) => {
-		await run(['read', folder, ...names]);
-		const data = new Map();
+	return withPool(() => {
+		const pasteboard = generalPasteboard();
+		const result = new Map();
 		for (const name of names) {
-			const file = path.join(folder, name);
-			if (fs.existsSync(file)) {
-				data.set(name, fs.readFileSync(file));
+			if (name === 'text') {
+				const text = sendObjectWithObject(pasteboard, sel('stringForType:'), nsString(TEXT_TYPE));
+				if (text) {
+					result.set(name, Buffer.from(sendString(text, sel('UTF8String')), 'utf8'));
+				}
+				continue;
+			}
+			const data = sendObjectWithObject(pasteboard, sel('dataForType:'), nsString(pasteboardType(name)));
+			if (data) {
+				const bytes = Buffer.alloc(Number(sendInteger(data, sel('length'))));
+				sendGetBytes(data, sel('getBytes:length:'), bytes, bytes.length);
+				result.set(name, bytes);
 			}
 		}
-		return data;
+		return result;
 	});
 }
 
 /**
  * Replaces the clipboard with text, a string, and the formats in entries: an array of
- * [name, Buffer], where name is a four-character class code, a pasteboard type or "theme". They
- * are written in that order, with the text after the first.
+ * [name, Buffer], where name is a pasteboard type or a four-character code. They are written in
+ * that order, with the text after the first, as UTF-8 text: macOS makes the other text types from
+ * it when a program asks.
  */
 export async function writeClipboard(text, entries) {
-	entries.forEach(([name]) => checkName(name));
-	return withFolder(async (folder) => {
-		fs.writeFileSync(path.join(folder, 'text'), text, 'utf8');
-		for (const [name, bytes] of entries) {
-			fs.writeFileSync(path.join(folder, name), bytes);
+	const types = entries.map(([name]) => pasteboardType(name));
+	withPool(() => {
+		const pasteboard = generalPasteboard();
+		sendInteger(pasteboard, sel('clearContents'));
+		const writeText = () => {
+			if (!sendBoolWithObjects(pasteboard, sel('setString:forType:'), nsString(text), nsString(TEXT_TYPE))) {
+				throw new Error('Could not use the clipboard: macOS did not take the text.');
+			}
+		};
+		if (entries.length === 0) {
+			writeText();
 		}
-		await run(['write', folder, ...entries.map(([name]) => name)]);
+		entries.forEach(([name, bytes], index) => {
+			const data = sendObjectWithBytes(objc_getClass('NSData'), sel('dataWithBytes:length:'), bytes, bytes.length);
+			if (!sendBoolWithObjects(pasteboard, sel('setData:forType:'), data, nsString(types[index]))) {
+				throw new Error(`Could not use the clipboard: macOS did not take ${name}.`);
+			}
+			if (index === 0) {
+				writeText();
+			}
+		});
 	});
 }
 
@@ -116,44 +152,42 @@ function decodeDynamicType(type) {
 	return Buffer.from(bytes).toString('latin1');
 }
 
-function checkName(name) {
-	if (!CLASS_CODE.test(name) && !PASTEBOARD_TYPE.test(name) && name !== 'theme' && name !== 'text') {
-		throw new Error(`Not a clipboard class code or pasteboard type: ${name}`);
+// The pasteboard type for a name: a four-character code as macOS names it, or the type itself.
+function pasteboardType(name) {
+	if (CLASS_CODE.test(name)) {
+		return `CorePasteboardFlavorType 0x${Buffer.from(name, 'latin1').toString('hex').toUpperCase()}`;
 	}
+	if (!name.includes('.')) {
+		throw new Error(`Not a pasteboard type or four-character code: ${name}`);
+	}
+	return name;
 }
 
-async function withFolder(action) {
-	const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'filemaker-clipboard-'));
+function generalPasteboard() {
+	return sendObject(objc_getClass('NSPasteboard'), sel('generalPasteboard'));
+}
+
+function nsString(value) {
+	return sendObjectWithString(objc_getClass('NSString'), sel('stringWithUTF8String:'), value);
+}
+
+// The strings in an NSArray of NSString.
+function stringsOf(array) {
+	const strings = [];
+	const count = Number(sendInteger(array, sel('count')));
+	for (let i = 0; i < count; i++) {
+		strings.push(sendString(sendObjectWithIndex(array, sel('objectAtIndex:'), i), sel('UTF8String')));
+	}
+	return strings;
+}
+
+// Runs action in an autorelease pool, which frees the objects that the methods called return.
+function withPool(action) {
+	const pool = objc_autoreleasePoolPush();
 	try {
-		return await action(folder);
+		return action();
 	}
 	finally {
-		fs.rmSync(folder, { recursive: true, force: true });
+		objc_autoreleasePoolPop(pool);
 	}
-}
-
-const OPTIONS = { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 };
-
-async function run(args) {
-	try {
-		const { stdout } = await execFileAsync('osascript', [SCRIPT, ...args], OPTIONS);
-		return stdout.replace(/\n$/, '');
-	}
-	catch (error) {
-		throw clipboardError(error);
-	}
-}
-
-function runSync(args) {
-	try {
-		return execFileSync('osascript', [SCRIPT, ...args], { ...OPTIONS, stdio: ['ignore', 'pipe', 'pipe'] }).replace(/\n$/, '');
-	}
-	catch (error) {
-		throw clipboardError(error);
-	}
-}
-
-function clipboardError(error) {
-	const detail = (error.stderr || '').trim() || error.message;
-	return new Error(`Could not use the clipboard: ${detail}`);
 }

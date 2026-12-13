@@ -20,7 +20,7 @@ npm install
 npm link
 ```
 
-`npm install` installs the packages it uses, koffi and sax. koffi, which calls Windows' own functions, is only used on Windows. It has an install script that builds it from source if no prebuilt binary fits. Windows and macOS always get a prebuilt binary, so `package.json` denies the script in `allowScripts`.
+`npm install` installs the packages it uses, koffi and sax. koffi calls the system's own functions: Windows' clipboard and keyboard functions, and macOS's NSPasteboard. It has an install script that builds it from source if no prebuilt binary fits. Windows and macOS always get a prebuilt binary, so `package.json` denies the script in `allowScripts`.
 
 `npm link` adds the commands `fmclip-convert` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. They run the code in this folder, so changes here take effect without installing again. `npm uninstall -g filemaker-clipboard` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, run `npm link` again after switching versions.
 
@@ -47,7 +47,7 @@ Give one of these at most. With one, it doesn't wait for a key after an error, s
 
 On success, converting prints nothing. On an error, it prints the message to stderr and exits with code 1.
 
-On macOS, indented XML text has LF line breaks; on Windows, CRLF, as Convert-FMClip.ps1 writes. On both, the text has no XML declaration. On macOS, it runs AppleScript with `osascript` to use the clipboard, as FmClipTools does, so each conversion takes a moment longer than on Windows.
+On macOS, indented XML text has LF line breaks; on Windows, CRLF, as Convert-FMClip.ps1 writes. On both, the text has no XML declaration.
 
 ### Settings
 
@@ -88,7 +88,7 @@ A hotkey that runs it opens a console window, which would get the Ctrl+V. So whi
 
 If converting fails, nothing is pasted, and the window stays open with the error until you press a key.
 
-On macOS (not tested yet), it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. System Events sends the keys, so macOS asks once to give the program that runs it, such as the hotkey tool or Terminal, Accessibility permission. Run from Terminal, it pastes into Terminal.
+On macOS, it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. Sending keys needs Accessibility permission for the program that runs it, such as the hotkey tool or Terminal. The first time, macOS asks for it and the paste fails: switch the program on in System Settings > Privacy & Security > Accessibility, then quit it and open it again. Run from Terminal, it pastes into Terminal. With the built-in Shortcuts app as the hotkey tool, use a Run Shell Script action with the full path of `node`, as Shortcuts doesn't use your shell's `PATH`, and turn on Allow Running Scripts in Shortcuts > Settings > Advanced.
 
 ## What stays on the clipboard
 
@@ -106,14 +106,14 @@ Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. C
 
 ### On macOS (partly tested)
 
-FileMaker's formats on macOS are AppleScript classes: `«class XMTB»`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, and themes are the pasteboard type `dyn.agk8u`. Converting keeps only these, in this order, and removes everything else:
+FileMaker's formats on macOS are four-character codes, `XMTB`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, which macOS lists as two pasteboard types each, such as `CorePasteboardFlavorType 0x584D5353` and `dyn.ah62d4rv4gk8zuxnxnq` for `XMSS`. AppleScript calls them classes, `«class XMSS»`. Themes are the pasteboard type `dyn.agk8u`. Converting keeps only these, in this order, and removes everything else:
 
 - FileMaker's format
 - `public.utf8-plain-text`: the text. macOS makes the other text formats from it.
-- `«class FNAM»`, `public.png` (`«class PNGf»`), `com.filemaker.data.size` and `com.filemaker.data.list`: for a PNG picture on a layout, FileMaker adds these, as on Windows: the picture's file name, the picture file as it was inserted, its size, and a list of those formats. Only PNG has been checked.
+- `FNAM`, `public.png`, `com.filemaker.data.size` and `com.filemaker.data.list`: for a PNG picture on a layout, FileMaker adds these, as on Windows: the picture's file name, the picture file as it was inserted, its size, and a list of those formats. Only PNG has been checked.
 - `public.tiff`: the picture, which FileMaker adds with them. macOS makes the other picture formats from it.
 
-`fmclip-convert --formats` lists the pasteboard types, then AppleScript's names for them, with what converting does with each. See [docs/macos-testing.md](docs/macos-testing.md) for what has been tested.
+`fmclip-convert --formats` lists the pasteboard types, with what converting does with each. See [docs/macos-testing.md](docs/macos-testing.md) for what has been tested.
 
 FileMaker 11's layout format, `XMLO`, isn't supported: layouts are always written as `XML2`.
 

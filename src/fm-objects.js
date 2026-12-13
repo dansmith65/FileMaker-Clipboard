@@ -4,7 +4,8 @@
 /**
  * FileMaker's object types, and the four-character code of the clipboard format each one is
  * pasted in, in the order the clipboard is searched for them. On Windows the format is "Mac-" and
- * the code; on macOS it is the AppleScript class «class code». Themes have no code: on Windows
+ * the code; on macOS it is the pasteboard type "CorePasteboardFlavorType 0x" and the code in
+ * hex, which AppleScript calls «class code». Themes have no code: on Windows
  * their format is the bare "Mac-", and on macOS a pasteboard type of their own.
  *
  * A folder (Group) is pasted in the script format, or in the custom function format if it holds

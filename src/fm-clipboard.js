@@ -36,9 +36,8 @@ export function getFMClipboardFormat() {
 
 /**
  * Lists the formats on the clipboard, in the order the system gives them, with a note on what
- * converting does with each: an array of { id, name, note }. On macOS, id is "type" for a
- * pasteboard type, which name is, and "class" for an AppleScript class, which name is as
- * AppleScript writes it, such as "«class XMSS»". The classes come after the types.
+ * converting does with each: an array of { id, name, note }. On macOS, id is always "type", and
+ * name is the pasteboard type.
  */
 export function listClipboardFormats() {
 	return platform.listClipboardFormats();
