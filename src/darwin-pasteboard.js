@@ -13,6 +13,8 @@ import { promisify } from 'node:util';
 const SCRIPT = fileURLToPath(new URL('./darwin-pasteboard.applescript', import.meta.url));
 const execFileAsync = promisify(execFile);
 const CLASS_CODE = /^[A-Za-z0-9 ]{4}$/;
+// A pasteboard type with no class, such as com.filemaker.data.size. It is also a file name.
+const PASTEBOARD_TYPE = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/;
 
 /**
  * What is on the clipboard, without the data: { types, classes }. types are the pasteboard types,
@@ -41,7 +43,8 @@ export function getClipboardInfo() {
 
 /**
  * Reads formats from the clipboard: names are four-character class codes, such as "XMSS",
- * "theme" or "text". Returns a Map from name to a Buffer, with the names the clipboard has.
+ * pasteboard types, such as "com.filemaker.data.size", "theme" or "text". Returns a Map from name
+ * to a Buffer, with the names the clipboard has.
  */
 export async function readClipboard(names) {
 	names.forEach(checkName);
@@ -60,7 +63,8 @@ export async function readClipboard(names) {
 
 /**
  * Replaces the clipboard with text, a string, and the formats in entries: an array of
- * [name, Buffer], where name is a four-character class code or "theme".
+ * [name, Buffer], where name is a four-character class code, a pasteboard type or "theme". They
+ * are written in that order, with the text after the first.
  */
 export async function writeClipboard(text, entries) {
 	entries.forEach(([name]) => checkName(name));
@@ -113,8 +117,8 @@ function decodeDynamicType(type) {
 }
 
 function checkName(name) {
-	if (!CLASS_CODE.test(name) && name !== 'theme' && name !== 'text') {
-		throw new Error(`Not a clipboard class code: ${name}`);
+	if (!CLASS_CODE.test(name) && !PASTEBOARD_TYPE.test(name) && name !== 'theme' && name !== 'text') {
+		throw new Error(`Not a clipboard class code or pasteboard type: ${name}`);
 	}
 }
 

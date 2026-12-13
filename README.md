@@ -104,9 +104,16 @@ Windows makes the other text and picture formats from these, so they aren't kept
 
 Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, pictures and .NET text, and replaces any FileMaker objects. `fmclip-convert --formats` shows what converting would do with each format on the clipboard.
 
-### On macOS (not tested yet)
+### On macOS (partly tested)
 
-FileMaker's formats on macOS are AppleScript classes: `«class XMTB»`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, and themes are the pasteboard type `dyn.agk8u`. Converting keeps FileMaker's format, the text, and the classes `FNAM`, `PNGf` (PNG) and `SIZE`, the Mac versions of the picture formats FileMaker adds on Windows. Whether FileMaker adds those on macOS, or others, hasn't been checked yet. `fmclip-convert --formats` lists the pasteboard types, then AppleScript's names for them, with what converting does with each.
+FileMaker's formats on macOS are AppleScript classes: `«class XMTB»`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, and themes are the pasteboard type `dyn.agk8u`. Converting keeps only these, in this order, and removes everything else:
+
+- FileMaker's format
+- `public.utf8-plain-text`: the text. macOS makes the other text formats from it.
+- `«class FNAM»`, `public.png` (`«class PNGf»`), `com.filemaker.data.size` and `com.filemaker.data.list`: for a PNG picture on a layout, FileMaker adds these, as on Windows: the picture's file name, the picture file as it was inserted, its size, and a list of those formats. Only PNG has been checked.
+- `public.tiff`: the picture, which FileMaker adds with them. macOS makes the other picture formats from it.
+
+`fmclip-convert --formats` lists the pasteboard types, then AppleScript's names for them, with what converting does with each. See [docs/macos-testing.md](docs/macos-testing.md) for what has been tested.
 
 FileMaker 11's layout format, `XMLO`, isn't supported: layouts are always written as `XML2`.
 

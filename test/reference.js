@@ -5,10 +5,10 @@
 // test/config.example.json to it, and fill in the section for the platform you test on:
 // - windows.fileMakerPowerShellClipboard: a clone of
 //   https://github.com/dansmith65/FileMaker-PowerShell-Clipboard
-// - mac.fmClipTools: a clone of https://github.com/DanShockley/FmClipTools. Not used yet.
+// - mac.fmClipTools: a clone of https://github.com/DanShockley/FmClipTools. No test uses it yet.
 //
-// On Windows, the tests compare against the Convert-FMClip.ps1 in that folder, as it is: whatever
-// is checked out there, with any changes not committed.
+// The tests compare against the clone as it is: whatever is checked out there, with any changes
+// not committed.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -18,6 +18,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_FILE = path.join(root, 'test', 'config.local.json');
 const POWERSHELL_PROJECT = 'https://github.com/dansmith65/FileMaker-PowerShell-Clipboard';
+const FMCLIPTOOLS_PROJECT = 'https://github.com/DanShockley/FmClipTools';
 
 /**
  * Returns the path of Convert-FMClip.ps1 in the folder that test/config.local.json gives.
@@ -33,6 +34,28 @@ export function findConvertFMClip() {
 			+ ` test/config.local.json to the folder of your clone of ${POWERSHELL_PROJECT}.`);
 	}
 	return script;
+}
+
+/**
+ * Returns the paths of FmClipTools' two converting scripts in the folder that test/config.local.json
+ * gives: { toXml, toFM }. Run one with osascript: it converts the clipboard, as fmclip-convert
+ * --to-text --pretty-print false or --to-fm does. Its folder must also have the
+ * fmObjectTranslator.applescript that it loads.
+ */
+export function findFmClipTools() {
+	if (process.platform !== 'darwin') {
+		fail('This test needs macOS.');
+	}
+	const folder = configuredFolder('mac', 'fmClipTools', FMCLIPTOOLS_PROJECT);
+	const scripts = {
+		toXml: path.join(folder, 'Scripts', 'fmClip - Clipboard FM Objects to XML.applescript'),
+		toFM: path.join(folder, 'Scripts', 'fmClip - Clipboard XML to FM Objects.applescript'),
+	};
+	if (![...Object.values(scripts), path.join(folder, 'Scripts', 'fmObjectTranslator.applescript')].every((file) => fs.existsSync(file))) {
+		fail(`${folder} doesn't have FmClipTools' scripts in its Scripts folder. Set mac.fmClipTools in`
+			+ ` test/config.local.json to the folder of your clone of ${FMCLIPTOOLS_PROJECT}.`);
+	}
+	return scripts;
 }
 
 /**

@@ -2,7 +2,7 @@
 // fm-clipboard.js loads this on macOS: see it for what each function does.
 //
 // NOT TESTED YET: written on Windows from FmClipTools' fmObjectTranslator.applescript (4.1.6).
-// CLAUDE.local.md lists what to check on a Mac.
+// docs/macos-testing.md lists what to check on a Mac.
 //
 // FileMaker's data on the macOS clipboard is UTF-8 XML, without the length that comes first on
 // Windows. Its formats are AppleScript classes, «class XMSS» and so on, except themes, which are
@@ -25,14 +25,25 @@ const NEW_LINE = '\n';
 export const FM_FORMATS = Object.freeze(FM_TYPES.map(({ code, type }) => Object.freeze({ format: code || THEME_TYPE, type })));
 
 // KEPT FORMATS
-// Besides FileMaker's own format and the text, converting keeps only these classes, if they are on
-// the clipboard. On Windows, FileMaker adds them for a PNG picture on a layout, as the formats
-// Mac-FNAM, PNG and Mac-SIZE; PNGf is the Mac name of PNG. That FileMaker adds them on macOS too
-// is a guess, not checked yet, and it may add others, such as TIFF.
-const PICTURE_CLASSES = new Map([
+// Besides FileMaker's own format and the text, converting keeps only these, if they are on the
+// clipboard, and writes them back in this order, FileMaker's. For a PNG picture on a layout,
+// FileMaker adds the picture's file as it was inserted, here PNG (class PNGf, public.png), with
+// three formats that describe it: FNAM, its file name, scrambled; com.filemaker.data.size, its
+// width and height; and com.filemaker.data.list, the codes of those three ("FNAMPNGfSIZE"). It
+// also adds public.tiff, the picture, from which macOS makes the other picture classes. These are
+// the formats Mac-FNAM, PNG, Mac-SIZE, Mac-LIST and CF_DIB on Windows. Names with a dot are
+// pasteboard types with no class.
+const PICTURE_FORMATS = new Map([
 	['FNAM', 'kept: FileMaker picture file name'],
 	['PNGf', 'kept: picture file'],
-	['SIZE', 'kept: FileMaker picture size'],
+	['com.filemaker.data.size', 'kept: FileMaker picture size'],
+	['com.filemaker.data.list', 'kept: FileMaker picture formats'],
+	['public.tiff', 'kept: picture'],
+]);
+// Pasteboard types that macOS lists as old names of others.
+const OLD_TYPE_NAMES = new Map([
+	['Apple PNG pasteboard type', 'public.png'],
+	['NeXT TIFF v4.0 pasteboard type', 'public.tiff'],
 ]);
 const TEXT_TYPES = new Set([
 	'public.utf8-plain-text', 'public.utf16-plain-text', 'public.utf16-external-plain-text', 'NSStringPboardType',
@@ -48,17 +59,25 @@ export async function listClipboardFormats() {
 	for (const { format, type } of FM_FORMATS) {
 		fmNotes.set(format, fmNotes.has(format) ? `${fmNotes.get(format)} or ${type}` : `kept: FileMaker ${type}`);
 	}
-	const noteFor = (code) => fmNotes.get(code) || PICTURE_CLASSES.get(code);
+	const noteFor = (code) => fmNotes.get(code) || PICTURE_FORMATS.get(code);
+	const typeNote = (type) => PICTURE_FORMATS.get(type)
+		|| (type === 'public.png' && PICTURE_FORMATS.get('PNGf'))
+		|| (TEXT_TYPES.has(type) && 'kept: text');
 	const types = info.types.map((type) => {
 		const code = type === THEME_TYPE ? THEME_TYPE : osTypeOf(type);
+		const oldName = OLD_TYPE_NAMES.get(type);
 		const note = (code !== null && noteFor(code))
-			|| (TEXT_TYPES.has(type) && 'kept: text')
-			|| (type === 'public.png' && PICTURE_CLASSES.get('PNGf'))
+			|| typeNote(type)
+			|| (oldName && typeNote(oldName) && `${typeNote(oldName)}, as ${oldName}`)
 			|| (code ? `removed (class ${code})` : 'removed');
 		return { id: 'type', name: type, note };
 	});
 	// AppleScript's names for the same data, which is how converting finds FileMaker's formats.
-	const classes = info.classes.map(({ name, code }) => ({
+	// Its clipboard info can name a class twice, once for each pasteboard type that holds it, such
+	// as «class XMSC» for both dyn.ah62d4rv4gk8zuxnxkq and CorePasteboardFlavorType 0x584D5343.
+	const classNames = new Set();
+	const uniqueClasses = info.classes.filter(({ name }) => !classNames.has(name) && classNames.add(name));
+	const classes = uniqueClasses.map(({ name, code }) => ({
 		id: 'class', name, note: (code && noteFor(code)) || 'AppleScript class',
 	}));
 	return [...types, ...classes];
@@ -72,7 +91,7 @@ export async function convertFromFMClipboard(options = {}) {
 		throw new Error('The clipboard does not contain any FileMaker objects.');
 	}
 	const name = readName(entry.format);
-	const pictures = [...PICTURE_CLASSES.keys()].filter((code) => hasClass(info, code));
+	const pictures = [...PICTURE_FORMATS.keys()].filter((name) => hasFormat(info, name));
 	const data = await readClipboard([name, ...pictures]);
 	const bytes = data.get(name);
 	if (!bytes) {
@@ -96,7 +115,7 @@ export async function convertToFMClipboard({ xml } = {}) {
 	if (xml === undefined) {
 		source = 'The clipboard text';
 		const info = getClipboardInfo();
-		const codes = [...PICTURE_CLASSES.keys()].filter((code) => hasClass(info, code));
+		const codes = [...PICTURE_FORMATS.keys()].filter((name) => hasFormat(info, name));
 		const data = await readClipboard(['text', ...codes]);
 		xml = data.has('text') ? data.get('text').toString('utf8') : '';
 		if (!xml) {
@@ -119,11 +138,15 @@ export async function convertToFMClipboard({ xml } = {}) {
 }
 
 function findFMFormat(info) {
-	return FM_FORMATS.find(({ format }) => (format === THEME_TYPE ? info.types.includes(THEME_TYPE) : hasClass(info, format))) || null;
+	return FM_FORMATS.find(({ format }) => (format === THEME_TYPE ? info.types.includes(THEME_TYPE) : hasFormat(info, format))) || null;
 }
 
-// Whether the clipboard has a class, by AppleScript's clipboard info or by a pasteboard type.
-function hasClass(info, code) {
+// Whether the clipboard has a format: a pasteboard type, which has a dot in its name, or a class,
+// by AppleScript's clipboard info or by a pasteboard type.
+function hasFormat(info, code) {
+	if (code.includes('.')) {
+		return info.types.includes(code);
+	}
 	return info.classes.some((item) => item.code === code)
 		|| info.types.some((type) => osTypeOf(type) === code)
 		|| (code === 'PNGf' && info.types.includes('public.png'));

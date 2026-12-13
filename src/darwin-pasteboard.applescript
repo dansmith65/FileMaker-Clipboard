@@ -6,15 +6,20 @@
 --     AppleScript's clipboard info ("class", tab, the class as text, tab, its size).
 --   osascript darwin-pasteboard.applescript read <folder> <name>...
 --     Writes each format to a file of the same name in the folder, if the clipboard has it. A
---     name is a four-character class code, such as XMSS; "theme", FileMaker's theme pasteboard
---     type; or "text", the clipboard's text, as UTF-8.
+--     name is a four-character class code, such as XMSS; a pasteboard type, which has a dot in
+--     it, such as com.filemaker.data.size; "theme", FileMaker's theme pasteboard type; or "text",
+--     the clipboard's text, as UTF-8.
 --   osascript darwin-pasteboard.applescript write <folder> <name>...
 --     Replaces the clipboard with the text in the file "text" in the folder, and the data in the
---     files of the names given: class codes, or "theme".
+--     files of the names given: class codes, pasteboard types, or "theme".
 --
--- FileMaker's formats are AppleScript classes, «class XMSS» and so on, read and written as
--- FmClipTools does: "the clipboard as" a class, and "set the clipboard to" a record. Themes are
--- the pasteboard type dyn.agk8u, read and written through NSPasteboard, as FmClipTools does.
+-- FileMaker's formats are AppleScript classes, <<class XMSS>> and so on, read as FmClipTools does:
+-- "the clipboard as" a class. Themes are the pasteboard type dyn.agk8u, read through NSPasteboard,
+-- as FmClipTools does, and so are pasteboard types with no class, such as com.filemaker.data.size.
+-- Everything is written through NSPasteboard: see writeClipboard.
+--
+-- Files are named with "path as POSIX file": with "use framework", "POSIX file path" fails with
+-- "Can't make current application into type class fsrf".
 --
 -- The file is ASCII only: the chevrons around class codes are made with "character id", so it
 -- doesn't matter which encoding osascript reads it in.
@@ -72,8 +77,13 @@ on readClipboard(folderPath, names)
 	repeat with oneName in names
 		set oneName to oneName as text
 		set filePath to folderPath & "/" & oneName
-		if oneName is "theme" then
-			set theData to pasteboard's dataForType:themeType
+		if oneName is "theme" or oneName contains "." then
+			if oneName is "theme" then
+				set theType to themeType
+			else
+				set theType to oneName
+			end if
+			set theData to pasteboard's dataForType:theType
 			if theData is not missing value then theData's writeToFile:filePath atomically:true
 		else if oneName is "text" then
 			set theText to pasteboard's stringForType:(current application's NSPasteboardTypeString)
@@ -92,36 +102,37 @@ on readClipboard(folderPath, names)
 end readClipboard
 
 on writeClipboard(folderPath, names)
-	set textPath to folderPath & "/text"
-	if names contains "theme" then
-		-- FmClipTools writes only the theme. This also writes the text, as converting does on Windows.
-		set themeData to current application's NSData's dataWithContentsOfFile:(folderPath & "/theme")
-		set theText to current application's NSString's stringWithContentsOfFile:textPath encoding:(current application's NSUTF8StringEncoding) |error|:(missing value)
-		set pasteboard to current application's NSPasteboard's generalPasteboard()
-		pasteboard's clearContents()
-		pasteboard's setData:themeData forType:themeType
-		pasteboard's setString:theText forType:(current application's NSPasteboardTypeString)
-		return
-	end if
-
-	-- A record with a class code as a label can only be written in source code, so this builds a
-	-- handler that returns the record, and runs it with the data, as FmClipTools' recordFromList
-	-- does in its own way. The text goes in as "string", as FmClipTools does.
-	set theText to read (POSIX file textPath) as (classFromCode("utf8"))
-	set params to {theText}
-	set handlerParams to "t"
-	set recordSource to "string:t"
+	-- Everything is written through NSPasteboard, in the order given, with the text after the first.
+	-- "set the clipboard to" a record, as FmClipTools does, can't be used: NSPasteboard can't add
+	-- types to what it wrote (addTypes:owner: returns -1), and it writes text types of its own.
+	set theText to current application's NSString's stringWithContentsOfFile:(folderPath & "/text") encoding:(current application's NSUTF8StringEncoding) |error|:(missing value)
+	set pasteboard to current application's NSPasteboard's generalPasteboard()
+	pasteboard's clearContents()
+	if names is {} then pasteboard's setString:theText forType:(current application's NSPasteboardTypeString)
 	repeat with i from 1 to count of names
 		set oneName to (item i of names) as text
-		set end of params to read (POSIX file (folderPath & "/" & oneName)) as (classFromCode(oneName))
-		set handlerParams to handlerParams & ", d" & i
-		set recordSource to recordSource & ", " & classSource(oneName) & ":d" & i
+		set theData to current application's NSData's dataWithContentsOfFile:(folderPath & "/" & oneName)
+		if not (pasteboard's setData:theData forType:(pasteboardType(oneName))) then error "Could not write " & oneName & " to the clipboard."
+		if i is 1 then pasteboard's setString:theText forType:(current application's NSPasteboardTypeString)
 	end repeat
-	set handlerSource to "on run {" & handlerParams & "}" & linefeed & "return {" & recordSource & "}" & linefeed & "end run"
-	set the clipboard to (run script handlerSource with parameters params)
 end writeClipboard
 
--- «class code», for a four-character class code.
+-- The pasteboard type for a name: "theme", a pasteboard type, or a four-character class code,
+-- written as macOS names classic Mac OSTypes, such as "CorePasteboardFlavorType 0x584D5353" for
+-- XMSS. macOS adds a dynamic type for it, such as dyn.ah62d4rv4gk8zuxnxnq, as FileMaker's are.
+on pasteboardType(oneName)
+	if oneName is "theme" then return themeType
+	if oneName contains "." then return oneName
+	set hexDigits to "0123456789ABCDEF"
+	set flavor to "CorePasteboardFlavorType 0x"
+	repeat with oneCharacter in characters of oneName
+		set n to id of oneCharacter
+		set flavor to flavor & character (n div 16 + 1) of hexDigits & character (n mod 16 + 1) of hexDigits
+	end repeat
+	return flavor
+end pasteboardType
+
+-- <<class code>>, for a four-character class code.
 on classSource(code)
 	return (character id 171) & "class " & code & (character id 187)
 end classSource
@@ -132,7 +143,7 @@ end classFromCode
 
 -- Writes AppleScript data to a file as it is, as FmClipTools' dataObjectToUTF8 does.
 on writeData(theData, filePath)
-	set fileRef to open for access (POSIX file filePath) with write permission
+	set fileRef to open for access (filePath as POSIX file) with write permission
 	try
 		set eof fileRef to 0
 		write theData to fileRef

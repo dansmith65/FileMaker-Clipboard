@@ -1,5 +1,5 @@
 // Pastes with Cmd+V on macOS, for fmclip-paste.
-// NOT TESTED YET: written on Windows. CLAUDE.local.md lists what to check on a Mac.
+// NOT TESTED YET: written on Windows. docs/macos-testing.md lists what to check on a Mac.
 //
 // Hotkey tools on macOS run commands without a window, so the window the hotkey was pressed in is
 // still in front, and this pastes at once. It first waits up to 3 seconds for Shift, Control,
@@ -29,6 +29,13 @@ export async function pasteAfterExit() {
 	}
 	catch (error) {
 		const detail = (error.stderr || '').trim() || error.message;
+		// Error 1002, "osascript is not allowed to send keystrokes": the program that ran this has no
+		// Accessibility permission. macOS asks for it once, and that run fails anyway.
+		if (/\(1002\)|not allowed to send keystrokes/.test(detail)) {
+			throw new Error('Could not paste: macOS does not allow the program that ran fmclip-paste, such as'
+				+ ' your hotkey tool or Terminal, to send keystrokes. Switch it on in System Settings > Privacy'
+				+ ' & Security > Accessibility, then quit it and open it again.');
+		}
 		throw new Error(`Could not paste: ${detail}`);
 	}
 }
