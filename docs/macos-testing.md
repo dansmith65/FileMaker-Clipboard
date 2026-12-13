@@ -14,6 +14,7 @@ These apply to a person or to Claude Code. To start in Claude Code, open the rep
 - Node.js 20.12 is the oldest supported version. Don't use a newer API, or raise that version, without asking.
 - Don't change the FmClipTools clone (step 7). Only read it.
 - Work on the `main` branch. Don't commit or push until asked.
+- Claude Code also reads `CLAUDE.md` at the repo root: the project's history, rules and open items. Its rules apply here too, except the Windows-only ones: running each Node version's own executable under nvm-windows, matching Convert-FMClip.ps1's output, and `test/clipboard-e2e.js`. Record what you find on the Mac here, in "Findings". In `CLAUDE.md`, update only the short status under "macOS port".
 
 ## How it works
 
