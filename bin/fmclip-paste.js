@@ -1,55 +1,46 @@
 #!/usr/bin/env node
-// Runs fmclip-convert, then pastes with Ctrl+V (Cmd+V on macOS), like ConvertAndPaste.vbs in
-// FileMaker-PowerShell-Clipboard.
+// Converts the clipboard as fmclip-convert does without an option, then pastes with Ctrl+V (Cmd+V
+// on macOS), like ConvertAndPaste.vbs in FileMaker-PowerShell-Clipboard.
 // Run it with --help to see how.
 
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { errorLogFile, reportError } from '../src/error-report.js';
+import { resolveOptions, SETTING_OPTIONS } from '../src/settings.js';
 
 const HELP = `Usage: fmclip-paste [options]
 
-Runs fmclip-convert, which converts whichever way the clipboard needs, then pastes with
-Ctrl+V (Cmd+V on macOS). Run it with a hotkey: it pastes into the window the hotkey was
-pressed in, once its own window, if it has one, has closed.
+Converts whichever way the clipboard needs, as fmclip-convert does, then pastes with Ctrl+V
+(Cmd+V on macOS) into the window in front.
 
-If converting fails, it doesn't paste: fmclip-convert prints the error and waits for a key.
+Run it from a hotkey. On Windows, the hotkey tool has to start it with its window hidden, so
+that the window the hotkey was pressed in stays in front. In a terminal, it doesn't convert
+or paste: use fmclip-convert there.
 
-Options: the same as fmclip-convert's for converting to text. Run fmclip-convert --help to
-see them.`;
+On an error, it doesn't paste. It shows the error in a dialog, adds it to the error log with
+the formats on the clipboard, and exits with code 1. The error log is:
+  ${errorLogFile()}
 
-const CONVERT_SCRIPT = fileURLToPath(new URL('./fmclip-convert.js', import.meta.url));
+Options: the same as fmclip-convert's for converting to text, and --error-dialog. Run
+fmclip-convert --help to see them.`;
 
-main().catch((error) => {
-	process.stderr.write(`${error.message}\n`);
-	process.exitCode = 1;
-});
+const args = process.argv.slice(2);
+
+main().catch((error) => reportError(error, 'fmclip-paste', args));
 
 async function main() {
-	const args = process.argv.slice(2);
 	const { values } = parseArgs({
 		args,
-		options: {
-			'pretty-print': { type: 'string' },
-			'indent-char': { type: 'string' },
-			indentation: { type: 'string' },
-			help: { type: 'boolean', short: 'h' },
-		},
+		options: { ...SETTING_OPTIONS, help: { type: 'boolean', short: 'h' } },
 	});
 	if (values.help) {
 		console.log(HELP);
 		return;
 	}
-
-	// fmclip-convert shares this process's console, so its messages show there, and it can wait for a key.
-	const convert = spawn(process.execPath, [CONVERT_SCRIPT, ...args], { stdio: 'inherit' });
-	const [code] = await once(convert, 'exit');
-	if (code !== 0) {
-		process.exitCode = code === null ? 1 : code;
-		return;
-	}
+	const { text } = resolveOptions(values);
 	// Loaded only now, for this platform: win32-paste.js loads Windows' user32.dll.
-	const { pasteAfterExit } = await import(process.platform === 'darwin' ? '../src/darwin-paste.js' : '../src/win32-paste.js');
-	await pasteAfterExit();
+	const { checkCanPaste, paste } = await import(process.platform === 'darwin' ? '../src/darwin-paste.js' : '../src/win32-paste.js');
+	checkCanPaste();
+	const { convertFMClipboard } = await import('../src/fm-clipboard.js');
+	await convertFMClipboard(text);
+	await paste();
 }

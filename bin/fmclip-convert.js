@@ -7,13 +7,13 @@ import { parseArgs } from 'node:util';
 import {
 	convertFMClipboard, convertFromFMClipboard, convertToFMClipboard, listClipboardFormats,
 } from '../src/fm-clipboard.js';
-import { resolveSettings, settingsFile } from '../src/settings.js';
+import { errorLogFile, formatLine, reportError } from '../src/error-report.js';
+import { resolveOptions, SETTING_OPTIONS, settingsFile } from '../src/settings.js';
 
 const HELP = `Usage: fmclip-convert [--to-text | --to-fm | --formats] [options]
 
 Without --to-text, --to-fm or --formats, it converts whichever way the clipboard needs:
-FileMaker objects to XML text if it has any, otherwise XML text to FileMaker objects. After
-an error, it waits for a key, so that a window opened by a hotkey stays open.
+FileMaker objects to XML text if it has any, otherwise XML text to FileMaker objects.
 
   --to-text    Convert FileMaker objects to XML text.
   --to-fm      Convert XML text to FileMaker objects.
@@ -24,30 +24,28 @@ Options for converting to text:
   --indent-char tab|space|cr|lf    What to indent with. Default: tab.
   --indentation <n>                How many of those per level. Default: 1.
 
-To change the defaults, set FMCLIP_PRETTY_PRINT, FMCLIP_INDENT_CHAR or FMCLIP_INDENTATION in
-the settings file, one per line, such as FMCLIP_INDENT_CHAR=space. It is:
+Other options:
+  --error-dialog true|false        Show errors in a dialog too. Default: true.
+
+To change the defaults, set FMCLIP_PRETTY_PRINT, FMCLIP_INDENT_CHAR, FMCLIP_INDENTATION or
+FMCLIP_ERROR_DIALOG in the settings file, one per line, such as FMCLIP_INDENT_CHAR=space. It is:
   ${settingsFile()}
 Environment variables of the same names override the file, and options override both.
 
-On success, converting prints nothing. On an error, it prints the message and exits with
-code 1.`;
+On success, converting prints nothing. On an error, it prints the message, shows it in a
+dialog, adds it to the error log with the formats on the clipboard, and exits with code 1.
+The error log is:
+  ${errorLogFile()}`;
 
-let waitOnError = false;
+const args = process.argv.slice(2);
 
-main().catch(async (error) => {
-	process.stderr.write(`${error.message}\n`);
-	process.exitCode = 1;
-	if (waitOnError && process.stdin.isTTY) {
-		await waitForKey();
-	}
-});
+main().catch((error) => reportError(error, 'fmclip-convert', args));
 
 async function main() {
 	const { values } = parseArgs({
+		args,
 		options: {
-			'pretty-print': { type: 'string' },
-			'indent-char': { type: 'string' },
-			indentation: { type: 'string' },
+			...SETTING_OPTIONS,
 			'to-text': { type: 'boolean' },
 			'to-fm': { type: 'boolean' },
 			formats: { type: 'boolean' },
@@ -63,74 +61,23 @@ async function main() {
 		throw new Error(`Give one of --to-text, --to-fm and --formats at most. Run fmclip-convert --help to see how.`);
 	}
 	const action = actions[0] || 'auto';
-
-	// The settings for converting to text.
-	const textOptions = () => {
-		const settings = resolveSettings(values);
-		return {
-			prettyPrint: parseBoolean(settings['pretty-print'], 'pretty-print (FMCLIP_PRETTY_PRINT)'),
-			indentChar: parseIndentChar(settings['indent-char'], 'indent-char (FMCLIP_INDENT_CHAR)'),
-			indentation: parseCount(settings.indentation, 'indentation (FMCLIP_INDENTATION)'),
-		};
-	};
+	// Every action reads the settings, for error-dialog, so a mistake in them shows up at once.
+	const { text } = resolveOptions(values);
 
 	switch (action) {
 		case 'auto':
-			waitOnError = true;
-			await convertFMClipboard(textOptions());
+			await convertFMClipboard(text);
 			break;
 		case 'to-text':
-			await convertFromFMClipboard(textOptions());
+			await convertFromFMClipboard(text);
 			break;
 		case 'to-fm':
 			await convertToFMClipboard();
 			break;
 		case 'formats':
-			await printFormats();
+			for (const format of await listClipboardFormats()) {
+				console.log(formatLine(format));
+			}
 			break;
 	}
-}
-
-async function printFormats() {
-	for (const { id, name, note } of await listClipboardFormats()) {
-		console.log(`${String(id).padStart(6)}  ${name.padEnd(32)}  ${note}`);
-	}
-}
-
-function parseBoolean(value, name) {
-	// In any case, like .NET's Convert.ToBoolean, which Convert-FMClip.ps1 uses.
-	if (/^true$/i.test(value)) {
-		return true;
-	}
-	if (/^false$/i.test(value)) {
-		return false;
-	}
-	throw new Error(`${name} must be true or false, not ${value}.`);
-}
-
-function parseIndentChar(value, name) {
-	if (!['tab', 'space', 'cr', 'lf'].includes(value)) {
-		throw new Error(`${name} must be tab, space, cr or lf, not ${value}.`);
-	}
-	return value;
-}
-
-function parseCount(value, name) {
-	if (!/^\d+$/.test(value)) {
-		throw new Error(`${name} must be a whole number, 0 or more, not ${value}.`);
-	}
-	return Number(value);
-}
-
-function waitForKey() {
-	process.stderr.write('Press any key to continue...');
-	process.stdin.setRawMode(true);
-	return new Promise((resolve) => {
-		process.stdin.once('data', () => {
-			process.stdin.setRawMode(false);
-			process.stdin.pause();
-			process.stderr.write('\n');
-			resolve();
-		});
-	});
 }

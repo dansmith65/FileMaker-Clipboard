@@ -32,7 +32,7 @@ Without `npm link`, run the commands with Node.js and their full path, such as `
 fmclip-convert
 ```
 
-By itself, it converts whichever way the clipboard needs, like Convert-FMClip.ps1. After an error, it waits for a key, so a window opened by a hotkey stays open. Run it with `--help` for the options:
+By itself, it converts whichever way the clipboard needs, like Convert-FMClip.ps1. Run it with `--help` for the options:
 
 | Option | What it does |
 | --- | --- |
@@ -41,11 +41,20 @@ By itself, it converts whichever way the clipboard needs, like Convert-FMClip.ps
 | `--to-fm` | XML text to FileMaker objects |
 | `--formats` | Lists the formats on the clipboard, and what converting does with each |
 
-Give one of these at most. With one, it doesn't wait for a key after an error, so scripts don't hang.
+Give one of these at most.
 
 `--pretty-print true|false`, `--indent-char tab|space|cr|lf` and `--indentation <n>` change how XML text is indented.
 
-On success, converting prints nothing. On an error, it prints the message to stderr and exits with code 1.
+On success, converting prints nothing. On an error, it:
+
+- prints the message to stderr
+- adds it to the error log, with the formats on the clipboard at that moment
+- shows it in a dialog, which stays until you close it
+- exits with code 1
+
+The dialog means a hotkey can run it without a window and still show its errors. Scripts that run `fmclip-convert` should turn the dialog off with `--error-dialog false` or the `FMCLIP_ERROR_DIALOG` setting, or they wait until someone closes it.
+
+The error log is `errors.log`, in the same folder as the settings file below. Each entry starts with a line with the date and time, the command and the message. The lines after it start with a tab, and list the formats on the clipboard as `--formats` does: their names and what converting does with each, never what they hold. The log keeps the last 100 errors. `--help` shows where it is.
 
 On macOS, indented XML text has LF line breaks; on Windows, CRLF, as Convert-FMClip.ps1 writes. On both, the text has no XML declaration.
 
@@ -71,24 +80,25 @@ FMCLIP_INDENTATION=2
 | `FMCLIP_PRETTY_PRINT` | `true` or `false` | `true` | `--pretty-print` |
 | `FMCLIP_INDENT_CHAR` | `tab`, `space`, `cr` or `lf` | `tab` | `--indent-char` |
 | `FMCLIP_INDENTATION` | a whole number, 0 or more | `1` | `--indentation` |
+| `FMCLIP_ERROR_DIALOG` | `true` or `false`: show errors in a dialog | `true` | `--error-dialog` |
 
-Environment variables of the same names override the file, and options override both. `fmclip-convert --help` shows where the file is. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. It doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
+Environment variables of the same names override the file, and options override both. Both commands read them. `fmclip-convert --help` shows where the file is. If the file can't be read, or has a name that isn't a setting, every command fails. It then shows the error in a dialog, even if the file turns the dialog off. Only the option or the environment variable can turn it off then. A name in the file that isn't a setting is an error, so a typing mistake doesn't go unnoticed. It doesn't read the `Convert-FMClip.*` variables that Convert-FMClip.ps1's `Set-Configuration.ps1` sets.
 
 ## Paste after converting
-
-**This doesn't work yet.** It converts, but the terminal window ends up in front, so the result isn't pasted where the hotkey was pressed. Until it's fixed, run `fmclip-convert` and paste yourself.
 
 ```
 fmclip-paste
 ```
 
-When it works, this runs `fmclip-convert`, which converts whichever way the clipboard needs, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip-convert` for converting to text.
+This converts whichever way the clipboard needs, as `fmclip-convert` does, then pastes with Ctrl+V, like `ConvertAndPaste.vbs` in FileMaker-PowerShell-Clipboard. Run it with a hotkey in FileMaker or a text editor: it converts the clipboard, and pastes the result where the hotkey was pressed. It takes the same options as `fmclip-convert` for converting to text, and `--error-dialog`.
 
-A hotkey that runs it opens a console window, which would get the Ctrl+V. So while that window is in front, fmclip-paste leaves the pasting to a process with no window, which waits for the console window to close and the window the hotkey was pressed in to come back to the front, then pastes there. If the console window is still in front after 3 seconds, as when you type `fmclip-paste` in a terminal, nothing is pasted. Before pasting, it waits for Shift, Ctrl, Alt and the Windows keys to be let go, so that a hotkey's keys still held down don't change the shortcut.
+**On Windows, the hotkey tool has to start it with its window hidden.** Otherwise a console window comes to the front, and when it closes, Windows doesn't always put the window the hotkey was pressed in back in front, so the paste can land in another window. In AutoHotkey, for example: `Run('node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip-paste.js"', , "Hide")`. Before pasting, it waits up to 3 seconds for Shift, Ctrl, Alt and the Windows keys to be let go, so that a hotkey's keys still held down don't change the shortcut.
 
-If converting fails, nothing is pasted, and the window stays open with the error until you press a key.
+On an error, nothing is pasted, and the error is shown in a dialog and added to the error log, as for `fmclip-convert`. If converting worked but a key was still held down after 3 seconds, the clipboard is converted and the dialog says it didn't paste.
 
-On macOS, it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. Sending keys needs Accessibility permission for the program that runs it, such as the hotkey tool or Terminal. The first time, macOS asks for it and the paste fails: switch the program on in System Settings > Privacy & Security > Accessibility, then quit it and open it again. Run from Terminal, it pastes into Terminal. With the built-in Shortcuts app as the hotkey tool, use a Run Shell Script action with the full path of `node`, as Shortcuts doesn't use your shell's `PATH`, and turn on Allow Running Scripts in Shortcuts > Settings > Advanced.
+Run in a terminal, it doesn't convert or paste, since it would paste into the terminal: use `fmclip-convert` there.
+
+On macOS, it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. Sending keys needs Accessibility permission for the program that runs it, such as the hotkey tool. The first time, macOS asks for it and the paste fails: switch the program on in System Settings > Privacy & Security > Accessibility, then quit it and open it again. Errors are shown in an alert. With the built-in Shortcuts app as the hotkey tool, use a Run Shell Script action with the full path of `node`, as Shortcuts doesn't use your shell's `PATH`, and turn on Allow Running Scripts in Shortcuts > Settings > Advanced.
 
 ## What stays on the clipboard
 
@@ -135,7 +145,7 @@ console.log(`Converted ${type} ${direction}`); // such as: Converted Step to-tex
 | `convertToFMClipboard({ xml })` | Converts XML text to FileMaker objects. Without `xml`, it converts the clipboard text; with it, it replaces the clipboard with the FileMaker objects and that XML as text. | `--to-fm` |
 | `getFMClipboardFormat()` | Tells whether the clipboard has FileMaker objects: `{ format, type }`, such as `{ format: 'Mac-XMSS', type: 'Step' }` (`'XMSS'` on macOS), or `null`. | `convertFMClipboard`, to choose the direction |
 
-The three conversions are async, and throw an `Error` with a message to show a user. `convertFromFMClipboard` and `convertToFMClipboard` return the type of objects converted, such as `'Step'`. They all ignore the settings file and environment variables: pass what you want.
+The three conversions are async, and throw an `Error` with a message to show a user. `convertFromFMClipboard` and `convertToFMClipboard` return the type of objects converted, such as `'Step'`. They all ignore the settings file and environment variables: pass what you want. They don't show a dialog or write the error log either: only the commands do.
 
 ## Compare with Convert-FMClip.ps1
 
@@ -161,7 +171,9 @@ This runs XML through both Convert-FMClip.ps1's XML functions, `Format-XML` and 
 node test/clipboard-e2e.js
 ```
 
-This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the options, their errors, and waiting while another program has the clipboard open. **It replaces the clipboard many times, and doesn't put back what was on it**: copy anything you want to keep somewhere first. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
+This runs the `fmclip-convert` command through the real clipboard: the data each conversion puts on the clipboard must match Convert-FMClip.ps1's, and only the formats listed above may stay. It also tests the options, their errors, the error log, and waiting while another program has the clipboard open. It turns the error dialog off. **It replaces the clipboard many times, and doesn't put back what was on it**: copy anything you want to keep somewhere first. It runs `fmclip-convert` with the Node.js that runs the test, so run it with each version to test.
+
+[test/fmclip-paste-test.ahk](test/fmclip-paste-test.ahk) tests `fmclip-paste` by hand, with AutoHotkey v2: Alt+F2 runs it hidden, as a hotkey would, and logs which window is in front until it's done. Its comments say how to use it. It replaces the clipboard too.
 
 ## Known differences from Convert-FMClip.ps1
 

@@ -1,16 +1,17 @@
 // Pastes into the window in front by sending Ctrl+V through the Win32 API, using koffi, as
 // ConvertAndPaste.vbs in FileMaker-PowerShell-Clipboard does with SendKeys.
+//
+// fmclip-paste is meant to be run by a hotkey with its window hidden, so that the window the hotkey
+// was pressed in stays in front. A console window that comes to the front, as Windows Terminal's
+// does, would get the Ctrl+V, and when it closes, Windows doesn't always put the hotkey's window
+// back in front.
 
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import koffi from 'koffi';
 
-// How long to wait for this process's window to close, and for keys held down to be let go.
+// How long to wait for keys held down to be let go.
 const WAIT_MS = 3000;
 const POLL_MS = 20;
-// After the window in front changes, give it a moment to take the keyboard.
-const SETTLE_MS = 50;
 
 const GA_ROOTOWNER = 3;
 const INPUT_KEYBOARD = 1;
@@ -42,55 +43,30 @@ const GetAsyncKeyState = user32.func('int16_t __stdcall GetAsyncKeyState(int key
 const SendInput = user32.func('uint32_t __stdcall SendInput(uint32_t count, INPUT *inputs, int size)');
 const GetConsoleWindow = kernel32.func('void * __stdcall GetConsoleWindow()');
 
-const PASTE_LATER_SCRIPT = fileURLToPath(new URL('./paste-later.js', import.meta.url));
-
 /**
- * Pastes into the window in front, once this process has exited. Call it just before exiting.
- *
- * When a hotkey runs this process, its console window is in front, and Ctrl+V would go to that.
- * So if this process's window is in front, a process of its own, with no window, waits for that
- * window to close, which puts the window the hotkey was pressed in back in front, and then
- * pastes there. If the window doesn't close, as when this runs in a terminal someone typed it
- * into, nothing is pasted. Otherwise, it pastes now.
+ * Throws if this process's console window is in front, as when fmclip-paste is typed in a
+ * terminal: Ctrl+V would paste into the terminal, where each line of the XML could run as a
+ * command.
  */
-export async function pasteAfterExit() {
+export function checkCanPaste() {
 	const front = GetForegroundWindow();
 	const consoleWindow = GetConsoleWindow();
 	// In Windows Terminal, the console window is a hidden one, owned by the terminal's window.
 	if (front && consoleWindow && front === GetAncestor(consoleWindow, GA_ROOTOWNER)) {
-		spawn(process.execPath, [PASTE_LATER_SCRIPT, String(front)], {
-			detached: true, stdio: 'ignore', windowsHide: true,
-		}).unref();
-		return;
+		throw new Error('fmclip-paste pastes into the window in front, which is its own terminal. Run it from a'
+			+ ' hotkey, with its window hidden. To convert in a terminal, use fmclip-convert.');
 	}
-	await paste();
 }
 
 /**
- * Waits until a window other than the one given is in front, then pastes. Gives up, without
- * pasting, if that doesn't happen within a few seconds.
+ * Sends Ctrl+V to the window in front, once Shift, Ctrl, Alt and the Windows keys are all up, so
+ * that they don't change the shortcut. Throws if one is still down after a few seconds.
  */
-export async function pasteOnceWindowLeaves(window) {
-	for (const deadline = Date.now() + WAIT_MS; ;) {
-		const front = GetForegroundWindow();
-		if (front && front !== window) {
-			break;
-		}
-		if (Date.now() > deadline) {
-			return;
-		}
-		await delay(POLL_MS);
-	}
-	await delay(SETTLE_MS);
-	await paste();
-}
-
-// Sends Ctrl+V, once Shift, Ctrl, Alt and the Windows keys are all up, so that they don't change
-// the shortcut. Gives up, without pasting, if one is still down after a few seconds.
-async function paste() {
+export async function paste() {
 	for (const deadline = Date.now() + WAIT_MS; MODIFIER_KEYS.some(isKeyDown);) {
 		if (Date.now() > deadline) {
-			return;
+			throw new Error('Converted the clipboard, but didn\'t paste: a Shift, Ctrl, Alt or Windows key was'
+				+ ' still held down.');
 		}
 		await delay(POLL_MS);
 	}

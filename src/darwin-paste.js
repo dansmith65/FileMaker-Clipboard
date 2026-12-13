@@ -5,8 +5,7 @@
 // still in front, and this pastes at once. It first waits up to 3 seconds for Shift, Control,
 // Option and Command to be let go, as win32-paste.js does, so the hotkey's own keys don't change
 // Cmd+V into another shortcut. Posting key events needs Accessibility permission for the program
-// that runs this, such as the hotkey tool or Terminal: the first time, macOS asks for it, and this
-// fails.
+// that runs this, such as the hotkey tool: the first time, macOS asks for it, and this fails.
 
 import { setTimeout as delay } from 'node:timers/promises';
 import koffi from 'koffi';
@@ -50,12 +49,29 @@ function constant(library, name) {
 	return koffi.decode(library.symbol(name), 'void *');
 }
 
-export async function pasteAfterExit() {
+/**
+ * Throws if this process can't paste where it should: when it runs in a terminal, as when
+ * fmclip-paste is typed in Terminal, since Cmd+V would paste there, and when macOS doesn't allow
+ * it to send keystrokes. Hotkey tools run it without a terminal.
+ */
+export function checkCanPaste() {
+	if (process.stdin.isTTY) {
+		throw new Error('fmclip-paste pastes into the window in front, which is its own terminal. Run it from a'
+			+ ' hotkey. To convert in a terminal, use fmclip-convert.');
+	}
 	if (!isTrusted()) {
 		throw new Error('Could not paste: macOS does not allow the program that ran fmclip-paste, such as'
-			+ ' your hotkey tool or Terminal, to send keystrokes. Switch it on in System Settings > Privacy'
+			+ ' your hotkey tool, to send keystrokes. Switch it on in System Settings > Privacy'
 			+ ' & Security > Accessibility, then quit it and open it again.');
 	}
+}
+
+/**
+ * Sends Cmd+V to the window in front, once Shift, Control, Option and Command are up, or after a
+ * few seconds if they aren't: the events carry their own modifier flags, so a key still held
+ * doesn't change the shortcut.
+ */
+export async function paste() {
 	for (const deadline = Date.now() + WAIT_MS; (Number(CGEventSourceFlagsState(kCGEventSourceStateHIDSystemState)) & MODIFIER_FLAGS) !== 0;) {
 		if (Date.now() > deadline) {
 			break;

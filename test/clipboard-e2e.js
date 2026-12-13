@@ -11,7 +11,8 @@
 // - Indented text converts back to the same FileMaker data.
 // - Only the kept formats stay on the clipboard, in order and byte for byte, and Windows makes
 //   the formats it can from them.
-// - The options, and their errors, work.
+// - The options, and their errors, work, and errors go in the error log with the clipboard's formats.
+//   The error dialog is turned off, with FMCLIP_ERROR_DIALOG=false.
 // - It waits while another program has the clipboard open, and gives up after about a second.
 //
 // It runs the command line with the Node.js that runs this test: run it with each version to test.
@@ -38,6 +39,7 @@ const convertFMClipPath = findConvertFMClip();
 // fmclip-convert's settings file goes in this folder, in place of the user's %APPDATA%.
 const settingsHome = fs.mkdtempSync(path.join(os.tmpdir(), 'fmclip-test-'));
 const settingsPath = path.join(settingsHome, 'filemaker-clipboard', '.env');
+const errorLogPath = path.join(settingsHome, 'filemaker-clipboard', 'errors.log');
 process.on('exit', () => fs.rmSync(settingsHome, { recursive: true, force: true }));
 
 const CASES = [
@@ -74,6 +76,10 @@ try {
 	await testKeptFormats();
 	await testCommands();
 	await testClipboardHeldByAnotherProgram();
+}
+catch (error) {
+	// A section that stops part way is a failure too, so the summary doesn't say all passed.
+	check(`the test stopped with an error: ${error.stack}`, false);
 }
 finally {
 	console.log(`\n${failures === 0 ? 'All passed' : `${failures} failed`}.`);
@@ -243,6 +249,12 @@ async function testCommands() {
 	result = convert();
 	check(`text that isn't XML fails with a message: ${result.stderr.trim()}`,
 		result.status === 1 && /not valid XML/.test(result.stderr));
+	const logLines = fs.existsSync(errorLogPath) ? fs.readFileSync(errorLogPath, 'utf8').split('\r\n') : [];
+	check('the error goes in the error log, with the formats on the clipboard',
+		/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\tfmclip-convert\t.*not valid XML/.test(logLines[0])
+		&& logLines[1] === '\tFormats on the clipboard:' && /^\t\s+13  CF_UNICODETEXT\s+kept: text$/.test(logLines[2])
+		&& logLines.slice(1, -1).every((line) => line.startsWith('\t')) && logLines.at(-1) === '',
+		logLines.join('\n'));
 
 	await setText('<fmxmlsnippet type="FMObjectList"><Unknown/></fmxmlsnippet>');
 	result = convert('--to-fm');
@@ -269,7 +281,7 @@ async function testCommands() {
 
 	result = convertWith({ file: 'FMCLIP_INDENT=space\n' }, '--to-text');
 	check(`an unknown name in the settings file fails: ${result.stderr.trim()}`,
-		result.status === 1 && /FMCLIP_INDENT\b.*doesn't use/.test(result.stderr));
+		result.status === 1 && /FMCLIP_INDENT\b.*don't use/.test(result.stderr));
 
 	result = convert('--formats');
 	check('formats lists the clipboard',
@@ -311,8 +323,13 @@ function holdClipboard(ms, withWindow) {
 		const CloseClipboard = user32.func('int __stdcall CloseClipboard()');
 		const CreateWindowExW = user32.func('void * __stdcall CreateWindowExW(uint32_t exStyle, str16 className, str16 windowName, uint32_t style, int x, int y, int width, int height, void *parent, void *menu, void *instance, void *param)');
 		const window = ${withWindow} ? CreateWindowExW(0, 'STATIC', null, 0, 0, 0, 0, 0, null, null, null, null) : null;
-		if (!OpenClipboard(window)) {
-			process.exit(2);
+		// Another program, such as a clipboard manager, may be reading the clipboard just after the
+		// last step changed it: try 10 times, 100 ms apart, as fmclip-convert does.
+		for (let tries = 1; !OpenClipboard(window); tries++) {
+			if (tries === 10) {
+				process.exit(2);
+			}
+			await new Promise((resolve) => setTimeout(resolve, 100));
 		}
 		console.log('open');
 		setTimeout(() => {
@@ -353,7 +370,8 @@ function convert(...args) {
 }
 
 // Runs fmclip-convert with the settings in env, and with a settings file of the text given, if any. Its
-// settings file is in a folder of the test's own, not the user's.
+// settings file and error log are in a folder of the test's own, not the user's, which starts empty
+// each time. Errors aren't shown in a dialog, which would wait for someone to close it.
 function convertWith({ env = {}, file } = {}, ...args) {
 	fs.rmSync(path.dirname(settingsPath), { recursive: true, force: true });
 	if (file !== undefined) {
@@ -362,7 +380,7 @@ function convertWith({ env = {}, file } = {}, ...args) {
 	}
 	return spawnSync(process.execPath, [cli, ...args], {
 		encoding: 'utf8',
-		env: testEnvironment({ APPDATA: settingsHome, XDG_CONFIG_HOME: settingsHome, ...env }),
+		env: testEnvironment({ APPDATA: settingsHome, XDG_CONFIG_HOME: settingsHome, FMCLIP_ERROR_DIALOG: 'false', ...env }),
 	});
 }
 
