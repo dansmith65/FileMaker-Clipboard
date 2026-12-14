@@ -6,6 +6,8 @@
 // Option and Command to be let go, as win32-paste.js does, so the hotkey's own keys don't change
 // Cmd+V into another shortcut. Posting key events needs Accessibility permission for the program
 // that runs this, such as the hotkey tool: the first time, macOS asks for it, and this fails.
+// Shortcuts runs a hotkey's shortcut as a Service of the app in front, so macOS asks for that app,
+// once for each app the hotkey is used in.
 
 import { setTimeout as delay } from 'node:timers/promises';
 import koffi from 'koffi';
@@ -60,9 +62,9 @@ export function checkCanPaste() {
 			+ ' hotkey. To convert in a terminal, use fmclip-convert.');
 	}
 	if (!isTrusted()) {
-		throw new Error('Could not paste: macOS does not allow the program that ran fmclip-paste, such as'
-			+ ' your hotkey tool, to send keystrokes. Switch it on in System Settings > Privacy'
-			+ ' & Security > Accessibility, then quit it and open it again.');
+		throw new Error('Could not paste: macOS does not allow the program that ran fmclip-paste to send'
+			+ ' keystrokes. That is your hotkey tool, or with Shortcuts, the app you pressed the hotkey in.'
+			+ ' Switch it on in System Settings > Privacy & Security > Accessibility, then try again.');
 	}
 }
 

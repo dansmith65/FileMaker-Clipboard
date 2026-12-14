@@ -1,6 +1,6 @@
 // Shows an error in a macOS alert, through AppleScript's display alert, run by osascript. The
 // commands use it because hotkey tools on macOS run them without a window, so that an error is seen.
-// Not tested on a Mac yet: docs/macos-testing.md says what to check.
+// Tested on a Mac: docs/macos-testing.md, step 11.
 
 import { execFile } from 'node:child_process';
 

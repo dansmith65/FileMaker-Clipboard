@@ -95,11 +95,19 @@ This converts whichever way the clipboard needs, as `fmclip-convert` does, then 
 
 **On Windows, the hotkey tool has to start it with its window hidden.** Otherwise a console window comes to the front, and when it closes, Windows doesn't always put the window the hotkey was pressed in back in front, so the paste can land in another window. In AutoHotkey, for example: `Run('node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip-paste.js"', , "Hide")`. Before pasting, it waits up to 3 seconds for Shift, Ctrl, Alt and the Windows keys to be let go, so that a hotkey's keys still held down don't change the shortcut.
 
-On an error, nothing is pasted, and the error is shown in a dialog and added to the error log, as for `fmclip-convert`. If converting worked but a key was still held down after 3 seconds, the clipboard is converted and the dialog says it didn't paste.
+On an error, nothing is pasted, and the error is shown in a dialog and added to the error log, as for `fmclip-convert`. On Windows, if converting worked but a key was still held down after 3 seconds, the clipboard is converted and the dialog says it didn't paste.
+
+Some hotkey tools show an error of their own when a command exits with a code other than 0, as `fmclip-paste` does after an error, so you see two: Shortcuts' Run Shell Script action on macOS does this. Choose one:
+
+- **`fmclip-paste`'s dialog only:** make the hotkey tool ignore the exit code. In a shell command, add `|| true` after it.
+- **The hotkey tool's error only:** turn the dialog off with `--error-dialog false` or the `FMCLIP_ERROR_DIALOG` setting. The message still goes to stderr and the error log.
 
 Run in a terminal, it doesn't convert or paste, since it would paste into the terminal: use `fmclip-convert` there.
 
-On macOS, it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. Sending keys needs Accessibility permission for the program that runs it, such as the hotkey tool. The first time, macOS asks for it and the paste fails: switch the program on in System Settings > Privacy & Security > Accessibility, then quit it and open it again. Errors are shown in an alert. With the built-in Shortcuts app as the hotkey tool, use a Run Shell Script action with the full path of `node`, as Shortcuts doesn't use your shell's `PATH`, and turn on Allow Running Scripts in Shortcuts > Settings > Advanced.
+On macOS, it pastes with Cmd+V at once, after Shift, Control, Option and Command are let go: hotkey tools there run commands without a window. If one is still held down after 3 seconds, it pastes anyway: the keys it sends say which modifier keys are down, so a key still held doesn't change the shortcut. Sending keys needs Accessibility permission for the program that runs it, such as the hotkey tool. The first time, macOS asks for it and the paste fails: switch the program on in System Settings > Privacy & Security > Accessibility, then try again. Errors are shown in an alert. With the built-in Shortcuts app as the hotkey tool, use a Run Shell Script action with the full path of `node`, as Shortcuts doesn't use your shell's `PATH`, and turn on Allow Running Scripts in Shortcuts > Settings > Advanced. Shortcuts runs a hotkey's shortcut as a Service of the app you press it in, which has two effects:
+
+- macOS asks for Accessibility permission for that app, not for Shortcuts: once for each app you use the hotkey in, such as FileMaker Pro and your text editor.
+- An app's own menu shortcut wins over the hotkey. For example, Cmd+Option+Shift+V is Paste and Match Style in TextEdit, Mail and Notes, so there the shortcut doesn't run. Choose keys that the apps you use don't have.
 
 ## What stays on the clipboard
 
@@ -117,7 +125,7 @@ Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. C
 
 ### On macOS (partly tested)
 
-FileMaker's formats on macOS are four-character codes, `XMTB`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, which macOS lists as two pasteboard types each, such as `CorePasteboardFlavorType 0x584D5353` and `dyn.ah62d4rv4gk8zuxnxnq` for `XMSS`. AppleScript calls them classes, `«class XMSS»`. Themes are the pasteboard type `dyn.agk8u`. Converting keeps only these, in this order, and removes everything else:
+FileMaker's formats on macOS are four-character codes, `XMTB`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, which macOS lists as two pasteboard types each, such as `CorePasteboardFlavorType 0x584D5353` and `dyn.ah62d4rv4gk8zuxnxnq` for `XMSS`. AppleScript calls them classes, `«class XMSS»`. Themes are `XMTH`, as FileMaker Pro 21.1.1 and 26.1.1 copy them from File > Manage > Themes (Edit > Copy). Converting also reads a theme from the pasteboard type `dyn.agk8u`, which FmClipTools uses, but writes only `XMTH`. Converting keeps only these, in this order, and removes everything else:
 
 - FileMaker's format
 - `public.utf8-plain-text`: the text. macOS makes the other text formats from it.

@@ -6,23 +6,30 @@
 //
 // FileMaker's data on the macOS clipboard is UTF-8 XML, without the length that comes first on
 // Windows. Its formats are four-character codes, XMSS and so on, which AppleScript calls classes,
-// «class XMSS», except themes, which are the pasteboard type dyn.agk8u.
+// «class XMSS».
+//
+// Themes have no code in FM_TYPES. FileMaker Pro 21.1.1 and 26.1.1 copy them as the code XMTH,
+// which is what this writes. FmClipTools reads and writes them as the pasteboard type dyn.agk8u,
+// which decodes to an empty code, like the bare "Mac-" format on Windows: this reads that too.
 
 import { FM_TYPES, indentFromOptions, objectTypeOf } from './fm-objects.js';
 import { getClipboardInfo, osTypeOf, readClipboard, writeClipboard } from './darwin-pasteboard.js';
 import { formatXml, parseXml } from './xml.js';
 
-const THEME_TYPE = 'dyn.agk8u';
+const THEME_CODE = 'XMTH';
+const OLD_THEME_TYPE = 'dyn.agk8u';
 
 // Text written on macOS has LF line breaks.
 const NEW_LINE = '\n';
 
 /**
  * FileMaker's clipboard formats, and the type of objects each one holds, in the order
- * convertFromFMClipboard looks for them: the code from FM_TYPES, such as "XMSS", or the
- * pasteboard type dyn.agk8u for themes.
+ * convertFromFMClipboard looks for them: the code from FM_TYPES, such as "XMSS", or for themes,
+ * the code XMTH, then the pasteboard type dyn.agk8u.
  */
-export const FM_FORMATS = Object.freeze(FM_TYPES.map(({ code, type }) => Object.freeze({ format: code || THEME_TYPE, type })));
+export const FM_FORMATS = Object.freeze(FM_TYPES.flatMap(({ code, type }) => (code
+	? [{ format: code, type }]
+	: [{ format: THEME_CODE, type }, { format: OLD_THEME_TYPE, type }])).map(Object.freeze));
 
 // KEPT FORMATS
 // Besides FileMaker's own format and the text, converting keeps only these, if they are on the
@@ -62,7 +69,7 @@ export async function listClipboardFormats() {
 	const noteFor = (code) => fmNotes.get(code) || PICTURE_FORMATS.get(code);
 	const typeNote = (type) => PICTURE_FORMATS.get(type) || (TEXT_TYPES.has(type) && 'kept: text');
 	return info.types.map((type) => {
-		const code = type === THEME_TYPE ? THEME_TYPE : osTypeOf(type);
+		const code = type === OLD_THEME_TYPE ? OLD_THEME_TYPE : osTypeOf(type);
 		const oldName = OLD_TYPE_NAMES.get(type);
 		const note = (code !== null && noteFor(code))
 			|| typeNote(type)
@@ -122,7 +129,7 @@ export async function convertToFMClipboard({ xml } = {}) {
 	const document = parseXml(xml, source);
 	const { code, type } = objectTypeOf(document, source);
 	const bytes = Buffer.from(formatXml(document), 'utf8');
-	await writeClipboard(xml, [[code || THEME_TYPE, bytes], ...pictures]);
+	await writeClipboard(xml, [[code || THEME_CODE, bytes], ...pictures]);
 	return type;
 }
 
