@@ -123,7 +123,7 @@ Windows makes the other text and picture formats from these, so they aren't kept
 
 Converting to text replaces `CF_UNICODETEXT` with the XML, and keeps the rest. Converting to FileMaker objects keeps the text, pictures and .NET text, and replaces any FileMaker objects. `fmclip-convert --formats` shows what converting would do with each format on the clipboard.
 
-### On macOS (partly tested)
+### On macOS
 
 FileMaker's formats on macOS are four-character codes, `XMTB`, `XMFN`, `XMFD`, `XML2`, `XMSS`, `XMSC` and `XMVL`, which macOS lists as two pasteboard types each, such as `CorePasteboardFlavorType 0x584D5353` and `dyn.ah62d4rv4gk8zuxnxnq` for `XMSS`. AppleScript calls them classes, `«class XMSS»`. Themes are `XMTH`, as FileMaker Pro 21.1.1 and 26.1.1 copy them from File > Manage > Themes (Edit > Copy). Converting also reads a theme from the pasteboard type `dyn.agk8u`, which FmClipTools uses, but writes only `XMTH`. Converting keeps only these, in this order, and removes everything else:
 
