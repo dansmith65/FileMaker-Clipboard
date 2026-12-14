@@ -2,27 +2,37 @@
 
 A Node.js version of `Convert-FMClip.ps1` from [FileMaker-PowerShell-Clipboard](https://github.com/dansmith65/FileMaker-PowerShell-Clipboard): it converts FileMaker objects on the Windows clipboard to XML text, and XML text back to FileMaker objects. It produces the same text and the same FileMaker data as that project's `Convert-FMClip.ps1`, and has no execution policy to deal with.
 
-On macOS, it reads and writes the clipboard the way [FmClipTools](https://github.com/DanShockley/FmClipTools) does. **The macOS code is written but hasn't been run on a Mac yet**, so expect problems there. [docs/macos-testing.md](docs/macos-testing.md) says how it works and what to check.
+On macOS, it reads and writes the clipboard the way [FmClipTools](https://github.com/DanShockley/FmClipTools) does. It has been tested on a Mac: every object type converts both ways and pastes into FileMaker. [docs/macos-testing.md](docs/macos-testing.md) says how it works there and what was tested.
 
 ## Requirements
 
-- Windows, or macOS (not tested yet)
+- Windows or macOS
 - [Node.js](https://nodejs.org/) **20.12 or later**. Tested on 20.19, 22, 24 and 26; not yet on 20.12.
 
 It supports every version the Node.js project supports (22, 24 and 26, as of December 2026), and keeps working on older versions until there is a compelling reason to drop them. 20.12 is the oldest that works: it's the first with `util.parseEnv`, which reads the settings file.
 
 ## Install
 
-Clone or download this repository, then in its folder:
+```
+npm install -g filemaker-clipboard
+```
+
+This adds the commands `fmclip-convert` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. `npm uninstall -g filemaker-clipboard` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, install again after switching versions.
+
+It also installs the packages it uses, koffi and sax. koffi calls the system's own functions: Windows' clipboard and keyboard functions, and macOS's NSPasteboard. It has an install script that builds it from source if no prebuilt binary fits, and npm warns that this script is "not yet covered by allowScripts". You don't need to allow it: on Windows and macOS, the binary comes ready-made in a package of its own, such as `@koromix/koffi-win32-x64`, which npm installs anyway.
+
+### From a clone
+
+To work on the code, clone this repository, then in its folder:
 
 ```
 npm install
 npm link
 ```
 
-`npm install` installs the packages it uses, koffi and sax. koffi calls the system's own functions: Windows' clipboard and keyboard functions, and macOS's NSPasteboard. It has an install script that builds it from source if no prebuilt binary fits. Windows and macOS always get a prebuilt binary, so `package.json` denies the script in `allowScripts`.
+Here, `package.json` denies koffi's install script in `allowScripts`, which applies only to the project being installed, not to a global install.
 
-`npm link` adds the commands `fmclip-convert` and `fmclip-paste` to npm's global folder, which is on the `PATH`, so they run from any folder. They run the code in this folder, so changes here take effect without installing again. `npm uninstall -g filemaker-clipboard` removes them. Each Node.js version has its own global folder: with a version manager such as nvm, run `npm link` again after switching versions.
+`npm link` adds the same two commands to npm's global folder, but they run the code in this folder, so changes here take effect without installing again. `npm uninstall -g filemaker-clipboard` removes them. Run `npm link` again after switching Node.js versions.
 
 Without `npm link`, run the commands with Node.js and their full path, such as `node "C:\Path\To\FileMaker-Clipboard-Node\bin\fmclip-convert.js"`.
 

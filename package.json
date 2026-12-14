@@ -1,15 +1,22 @@
 {
   "name": "filemaker-clipboard",
-  "version": "0.1.0",
-  "private": true,
+  "version": "1.0.0",
   "description": "Convert FileMaker objects on the clipboard to and from XML text, on Windows and macOS.",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dansmith65/FileMaker-Clipboard.git"
+  },
   "type": "module",
   "exports": "./src/fm-clipboard.js",
   "bin": {
     "fmclip-convert": "bin/fmclip-convert.js",
     "fmclip-paste": "bin/fmclip-paste.js"
   },
+  "files": [
+    "bin/",
+    "src/"
+  ],
   "engines": {
     "node": ">=20.12"
   },
