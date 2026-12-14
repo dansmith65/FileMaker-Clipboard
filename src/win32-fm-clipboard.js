@@ -81,29 +81,48 @@ export async function listClipboardFormats() {
 	return (await listFormats()).map(({ id, name }) => ({ id, name, note: notes.get(id) || 'removed' }));
 }
 
+export async function getFMClipboardXML(options = {}) {
+	const indent = indentFromOptions(options);
+	const fmIds = fmFormatIds();
+	const clipboard = await readClipboard([...new Set(fmIds.values())]);
+	return fmXml(clipboard, fmIds, indent).xml;
+}
+
 export async function convertFromFMClipboard(options = {}) {
 	const indent = indentFromOptions(options);
 
-	const fmIds = new Map(FM_FORMATS.map((entry) => [entry.format, registerFormat(entry.format)]));
+	const fmIds = fmFormatIds();
 	const extraIds = extraFormatIds();
 	const clipboard = await readClipboard([...new Set(fmIds.values()), ...extraIds]);
-	const entry = FM_FORMATS.find((candidate) => clipboard.has(fmIds.get(candidate.format)));
-	if (!entry) {
-		throw new Error('The clipboard does not contain any FileMaker objects.');
-	}
-
-	let xml = decodeFMData(clipboard.get(fmIds.get(entry.format)), entry.type);
-	if (indent !== null) {
-		const document = parseXml(xml, `The FileMaker ${entry.type} data on the clipboard`);
-		xml = formatXml(document, indent);
-	}
+	const { type, xml } = fmXml(clipboard, fmIds, indent);
 
 	// Keep FileMaker's formats, the picture and the .NET text as they are, and write the XML as the text.
 	const kept = [...clipboard];
 	const fmFormats = kept.filter(([id]) => !extraIds.includes(id));
 	const extraFormats = kept.filter(([id]) => extraIds.includes(id));
 	await writeClipboard([...fmFormats, [CF_UNICODETEXT, encodeText(xml)], ...extraFormats]);
-	return entry.type;
+	return type;
+}
+
+// Each of FileMaker's formats, by name, with its format id.
+function fmFormatIds() {
+	return new Map(FM_FORMATS.map((entry) => [entry.format, registerFormat(entry.format)]));
+}
+
+// { type, xml } for the first of FileMaker's formats in clipboard, a Map from format id to data, as
+// readClipboard returns it. The XML is indented with indent, unless it is null. Throws if
+// clipboard has none of FileMaker's formats.
+function fmXml(clipboard, fmIds, indent) {
+	const entry = FM_FORMATS.find((candidate) => clipboard.has(fmIds.get(candidate.format)));
+	if (!entry) {
+		throw new Error('The clipboard does not contain any FileMaker objects.');
+	}
+	let xml = decodeFMData(clipboard.get(fmIds.get(entry.format)), entry.type);
+	if (indent !== null) {
+		const document = parseXml(xml, `The FileMaker ${entry.type} data on the clipboard`);
+		xml = formatXml(document, indent);
+	}
+	return { type: entry.type, xml };
 }
 
 export async function convertToFMClipboard({ xml } = {}) {

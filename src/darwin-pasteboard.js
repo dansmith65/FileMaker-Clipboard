@@ -9,27 +9,41 @@
 
 import koffi from 'koffi';
 
-const objc = koffi.load('/usr/lib/libobjc.A.dylib');
-// Loading AppKit registers NSPasteboard with the runtime.
-koffi.load('/System/Library/Frameworks/AppKit.framework/AppKit');
+// The Objective-C runtime's functions. They are loaded on first use, not when this file is
+// imported, so that fm-clipboard.js can import this file on Windows too: it imports both
+// platforms' files, since a top-level await, to import only one, would keep CommonJS from using
+// the package. Every call goes through withPool, which loads them.
+let objc_getClass, sel_registerName, objc_autoreleasePoolPush, objc_autoreleasePoolPop;
+let sendObject, sendObjectWithObject, sendObjectWithString, sendObjectWithBytes, sendObjectWithIndex,
+	sendInteger, sendString, sendBoolWithObjects, sendGetBytes;
 
-const objc_getClass = objc.func('void *objc_getClass(const char *name)');
-const sel_registerName = objc.func('void *sel_registerName(const char *name)');
-const objc_autoreleasePoolPush = objc.func('void *objc_autoreleasePoolPush(void)');
-const objc_autoreleasePoolPop = objc.func('void objc_autoreleasePoolPop(void *pool)');
+function loadLibraries() {
+	if (objc_autoreleasePoolPush) {
+		return;
+	}
+	const objc = koffi.load('/usr/lib/libobjc.A.dylib');
+	// Loading AppKit registers NSPasteboard with the runtime.
+	koffi.load('/System/Library/Frameworks/AppKit.framework/AppKit');
 
-// objc_msgSend, declared once for each method signature used: the receiver, the selector, then
-// the method's arguments.
-const send = (result, ...args) => objc.func('objc_msgSend', result, ['void *', 'void *', ...args]);
-const sendObject = send('void *');
-const sendObjectWithObject = send('void *', 'void *');
-const sendObjectWithString = send('void *', 'const char *');
-const sendObjectWithBytes = send('void *', 'const uint8_t *', 'uint64_t');
-const sendObjectWithIndex = send('void *', 'uint64_t');
-const sendInteger = send('uint64_t');
-const sendString = send('const char *');
-const sendBoolWithObjects = send('bool', 'void *', 'void *');
-const sendGetBytes = send('void', 'uint8_t *', 'uint64_t');
+	objc_getClass = objc.func('void *objc_getClass(const char *name)');
+	sel_registerName = objc.func('void *sel_registerName(const char *name)');
+	objc_autoreleasePoolPop = objc.func('void objc_autoreleasePoolPop(void *pool)');
+
+	// objc_msgSend, declared once for each method signature used: the receiver, the selector, then
+	// the method's arguments.
+	const send = (result, ...args) => objc.func('objc_msgSend', result, ['void *', 'void *', ...args]);
+	sendObject = send('void *');
+	sendObjectWithObject = send('void *', 'void *');
+	sendObjectWithString = send('void *', 'const char *');
+	sendObjectWithBytes = send('void *', 'const uint8_t *', 'uint64_t');
+	sendObjectWithIndex = send('void *', 'uint64_t');
+	sendInteger = send('uint64_t');
+	sendString = send('const char *');
+	sendBoolWithObjects = send('bool', 'void *', 'void *');
+	sendGetBytes = send('void', 'uint8_t *', 'uint64_t');
+	// Last, since loadLibraries checks it: if a line above throws, the next call tries again.
+	objc_autoreleasePoolPush = objc.func('void *objc_autoreleasePoolPush(void)');
+}
 
 const selectors = new Map();
 function sel(name) {
@@ -183,6 +197,7 @@ function stringsOf(array) {
 
 // Runs action in an autorelease pool, which frees the objects that the methods called return.
 function withPool(action) {
+	loadLibraries();
 	const pool = objc_autoreleasePoolPush();
 	try {
 		return action();

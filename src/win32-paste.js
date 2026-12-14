@@ -46,32 +46,37 @@ const GetConsoleWindow = kernel32.func('void * __stdcall GetConsoleWindow()');
 /**
  * Throws if this process's console window is in front, as when fmclip-paste is typed in a
  * terminal: Ctrl+V would paste into the terminal, where each line of the XML could run as a
- * command.
+ * command. The error's code is FMCLIP_TERMINAL_IN_FRONT.
  */
 export function checkCanPaste() {
 	const front = GetForegroundWindow();
 	const consoleWindow = GetConsoleWindow();
 	// In Windows Terminal, the console window is a hidden one, owned by the terminal's window.
 	if (front && consoleWindow && front === GetAncestor(consoleWindow, GA_ROOTOWNER)) {
-		throw new Error('fmclip-paste pastes into the window in front, which is its own terminal. Run it from a'
-			+ ' hotkey, with its window hidden. To convert in a terminal, use fmclip-convert.');
+		throw codedError('Did not paste: the window in front is the terminal this program runs in,'
+			+ ' and Ctrl+V would paste there. Start the program with its window hidden.', 'FMCLIP_TERMINAL_IN_FRONT');
 	}
 }
 
 /**
  * Sends Ctrl+V to the window in front, once Shift, Ctrl, Alt and the Windows keys are all up, so
- * that they don't change the shortcut. Throws if one is still down after a few seconds.
+ * that they don't change the shortcut. Throws if one is still down after a few seconds, with the
+ * code FMCLIP_KEY_HELD.
  */
 export async function paste() {
 	for (const deadline = Date.now() + WAIT_MS; MODIFIER_KEYS.some(isKeyDown);) {
 		if (Date.now() > deadline) {
-			throw new Error('Converted the clipboard, but didn\'t paste: a Shift, Ctrl, Alt or Windows key was'
-				+ ' still held down.');
+			throw codedError('Did not paste: a Shift, Ctrl, Alt or Windows key was'
+				+ ' still held down.', 'FMCLIP_KEY_HELD');
 		}
 		await delay(POLL_MS);
 	}
 	const events = [key(VK_CONTROL, true), key(VK_V, true), key(VK_V, false), key(VK_CONTROL, false)];
 	SendInput(events.length, events, koffi.sizeof(INPUT));
+}
+
+function codedError(message, code) {
+	return Object.assign(new Error(message), { code });
 }
 
 function isKeyDown(key) {

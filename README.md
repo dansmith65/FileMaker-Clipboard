@@ -148,7 +148,7 @@ FileMaker 11's layout format, `XMLO`, isn't supported: layouts are always writte
 
 ## Use from other Node.js programs
 
-The commands are built on four JavaScript functions in [src/fm-clipboard.js](src/fm-clipboard.js), which the package exports, so other Node.js programs can convert the clipboard without running a command:
+The commands are built on JavaScript functions in [src/fm-clipboard.js](src/fm-clipboard.js), which the package exports, so other Node.js programs can convert the clipboard, read its XML, or paste, without running a command:
 
 ```js
 import { convertFMClipboard } from 'filemaker-clipboard';
@@ -157,14 +157,21 @@ const { direction, type } = await convertFMClipboard({ prettyPrint: true });
 console.log(`Converted ${type} ${direction}`); // such as: Converted Step to-text
 ```
 
+The package is an ES module without a top-level `await`, so CommonJS code can use it too: `require('filemaker-clipboard')` works on Node.js 20.19 and 22.12 or later, and `await import('filemaker-clipboard')` on any version. A bundler can bundle it into CommonJS output; leave `koffi` out of the bundle (external), since it loads a native binary.
+
 | Function | What it does | Used by |
 | --- | --- | --- |
 | `convertFMClipboard({ prettyPrint, indentChar, indentation })` | Converts whichever way the clipboard needs: FileMaker objects to XML text if it has any, otherwise the clipboard text to FileMaker objects. The options are `convertFromFMClipboard`'s, used only when converting to text. Returns `{ direction, type }`: `direction` is `'to-text'` or `'to-fm'`. | no option |
+| `convertFMClipboardAndPaste({ prettyPrint, indentChar, indentation })` | Converts as `convertFMClipboard` does, then pastes into the window in front with Ctrl+V (Cmd+V on macOS), as `fmclip-paste` does: see [Paste after converting](#paste-after-converting). Returns what `convertFMClipboard` returns. | `fmclip-paste` |
 | `convertFromFMClipboard({ prettyPrint, indentChar, indentation })` | Converts FileMaker objects on the clipboard to XML text. Indents only if `prettyPrint` is `true`; `indentChar` is `tab`, `space`, `cr` or `lf`, and `indentation` is how many per level. | `--to-text` |
 | `convertToFMClipboard({ xml })` | Converts XML text to FileMaker objects. Without `xml`, it converts the clipboard text; with it, it replaces the clipboard with the FileMaker objects and that XML as text. | `--to-fm` |
+| `getFMClipboardXML({ prettyPrint, indentChar, indentation })` | Returns the XML of the FileMaker objects on the clipboard as a string, the text `convertFromFMClipboard` would write, and leaves the clipboard as it is. Same options. | |
+| `pasteClipboard()` | Pastes whatever is on the clipboard into the window in front with Ctrl+V (Cmd+V on macOS), as `fmclip-paste` does after converting. | `convertFMClipboardAndPaste` |
 | `getFMClipboardFormat()` | Tells whether the clipboard has FileMaker objects: `{ format, type }`, such as `{ format: 'Mac-XMSS', type: 'Step' }` (`'XMSS'` on macOS), or `null`. | `convertFMClipboard`, to choose the direction |
 
-The three conversions are async, and throw an `Error` with a message to show a user. `convertFromFMClipboard` and `convertToFMClipboard` return the type of objects converted, such as `'Step'`. They all ignore the settings file and environment variables: pass what you want. They don't show a dialog or write the error log either: only the commands do.
+All but `getFMClipboardFormat` are async, and throw an `Error` with a message to show a user. `convertFromFMClipboard` and `convertToFMClipboard` return the type of objects converted, such as `'Step'`. They all ignore the settings file and environment variables: pass what you want. They don't show a dialog or write the error log either: only the commands do.
+
+`pasteClipboard` and `convertFMClipboardAndPaste` send the keys to whichever window is in front, so call them when the window to paste into is. Before pasting, they wait up to 3 seconds for Shift, Ctrl, Alt and the Windows keys (Shift, Control, Option and Command on macOS) to be let go. They refuse, with an `Error` whose `code` is `FMCLIP_TERMINAL_IN_FRONT`, if the paste would go into the terminal your program runs in: on Windows, when your program's console window is in front, and on macOS, when its standard input is a terminal. On macOS they also refuse, with the code `FMCLIP_PASTE_NOT_ALLOWED`, if the program that started yours has no Accessibility permission. `convertFMClipboardAndPaste` checks both before converting, so the clipboard is unchanged then. On Windows, if one of those keys is still held down after 3 seconds, they throw with the code `FMCLIP_KEY_HELD` without pasting: `convertFMClipboardAndPaste` has converted the clipboard by then.
 
 ## Compare with Convert-FMClip.ps1
 

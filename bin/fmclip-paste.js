@@ -23,6 +23,18 @@ the formats on the clipboard, and exits with code 1. The error log is:
 Options: the same as fmclip-convert's for converting to text, and --error-dialog. Run
 fmclip-convert --help to see them.`;
 
+// What this command says, in place of convertFMClipboardAndPaste's messages, which don't name it.
+const COMMAND_MESSAGES = {
+	FMCLIP_TERMINAL_IN_FRONT: process.platform === 'darwin'
+		? 'fmclip-paste pastes into the window in front, which is its own terminal. Run it from a hotkey.'
+			+ ' To convert in a terminal, use fmclip-convert.'
+		: 'fmclip-paste pastes into the window in front, which is its own terminal. Run it from a hotkey,'
+			+ ' with its window hidden. To convert in a terminal, use fmclip-convert.',
+	FMCLIP_PASTE_NOT_ALLOWED: 'Could not paste: macOS does not allow the program that ran fmclip-paste to send'
+		+ ' keystrokes. That is your hotkey tool, or with Shortcuts, the app you pressed the hotkey in.'
+		+ ' Switch it on in System Settings > Privacy & Security > Accessibility, then try again.',
+};
+
 const args = process.argv.slice(2);
 
 main().catch((error) => reportError(error, 'fmclip-paste', args));
@@ -37,10 +49,11 @@ async function main() {
 		return;
 	}
 	const { text } = resolveOptions(values);
-	// Loaded only now, for this platform: win32-paste.js loads Windows' user32.dll.
-	const { checkCanPaste, paste } = await import(process.platform === 'darwin' ? '../src/darwin-paste.js' : '../src/win32-paste.js');
-	checkCanPaste();
-	const { convertFMClipboard } = await import('../src/fm-clipboard.js');
-	await convertFMClipboard(text);
-	await paste();
+	const { convertFMClipboardAndPaste } = await import('../src/fm-clipboard.js');
+	try {
+		await convertFMClipboardAndPaste(text);
+	}
+	catch (error) {
+		throw COMMAND_MESSAGES[error.code] ? new Error(COMMAND_MESSAGES[error.code]) : error;
+	}
 }

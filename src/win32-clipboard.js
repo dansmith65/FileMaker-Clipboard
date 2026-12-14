@@ -36,33 +36,48 @@ const OPEN_RETRY_MS = 100;
 const READ_ERROR = 'Could not open the clipboard. Another program may be using it: try again.';
 const WRITE_ERROR = 'Could not write to the clipboard. Another program may be using it: try again.';
 
-const user32 = koffi.load('user32.dll');
-const kernel32 = koffi.load('kernel32.dll');
+// The Win32 functions. They are loaded on first use, not when this file is imported, so that
+// fm-clipboard.js can import this file on macOS too: it imports both platforms' files, since a
+// top-level await, to import only one, would keep CommonJS from using the package.
+let OpenClipboard, CloseClipboard, EmptyClipboard, EnumClipboardFormats, IsClipboardFormatAvailable,
+	GetClipboardFormatNameW, RegisterClipboardFormatW, GetClipboardData, SetClipboardData,
+	CreateWindowExW, DestroyWindow, GlobalAlloc, GlobalFree, GlobalLock, GlobalUnlock, GlobalSize,
+	RtlMoveMemory;
 
-// BOOL is a 32-bit int. On 64-bit Windows, __stdcall is ignored.
-const OpenClipboard = user32.func('int __stdcall OpenClipboard(void *owner)');
-const CloseClipboard = user32.func('int __stdcall CloseClipboard()');
-const EmptyClipboard = user32.func('int __stdcall EmptyClipboard()');
-const EnumClipboardFormats = user32.func('uint32_t __stdcall EnumClipboardFormats(uint32_t format)');
-const IsClipboardFormatAvailable = user32.func('int __stdcall IsClipboardFormatAvailable(uint32_t format)');
-const GetClipboardFormatNameW = user32.func('int __stdcall GetClipboardFormatNameW(uint32_t format, void *name, int maxCount)');
-const RegisterClipboardFormatW = user32.func('uint32_t __stdcall RegisterClipboardFormatW(str16 name)');
-const GetClipboardData = user32.func('void * __stdcall GetClipboardData(uint32_t format)');
-const SetClipboardData = user32.func('void * __stdcall SetClipboardData(uint32_t format, void *memory)');
-const CreateWindowExW = user32.func('void * __stdcall CreateWindowExW(uint32_t exStyle, str16 className, str16 windowName, uint32_t style, int x, int y, int width, int height, void *parent, void *menu, void *instance, void *param)');
-const DestroyWindow = user32.func('int __stdcall DestroyWindow(void *window)');
+function loadLibraries() {
+	if (OpenClipboard) {
+		return;
+	}
+	const user32 = koffi.load('user32.dll');
+	const kernel32 = koffi.load('kernel32.dll');
 
-const GlobalAlloc = kernel32.func('void * __stdcall GlobalAlloc(uint32_t flags, size_t bytes)');
-const GlobalFree = kernel32.func('void * __stdcall GlobalFree(void *memory)');
-const GlobalLock = kernel32.func('void * __stdcall GlobalLock(void *memory)');
-const GlobalUnlock = kernel32.func('int __stdcall GlobalUnlock(void *memory)');
-const GlobalSize = kernel32.func('size_t __stdcall GlobalSize(void *memory)');
-const RtlMoveMemory = kernel32.func('void __stdcall RtlMoveMemory(void *destination, void *source, size_t length)');
+	// BOOL is a 32-bit int. On 64-bit Windows, __stdcall is ignored.
+	CloseClipboard = user32.func('int __stdcall CloseClipboard()');
+	EmptyClipboard = user32.func('int __stdcall EmptyClipboard()');
+	EnumClipboardFormats = user32.func('uint32_t __stdcall EnumClipboardFormats(uint32_t format)');
+	IsClipboardFormatAvailable = user32.func('int __stdcall IsClipboardFormatAvailable(uint32_t format)');
+	GetClipboardFormatNameW = user32.func('int __stdcall GetClipboardFormatNameW(uint32_t format, void *name, int maxCount)');
+	RegisterClipboardFormatW = user32.func('uint32_t __stdcall RegisterClipboardFormatW(str16 name)');
+	GetClipboardData = user32.func('void * __stdcall GetClipboardData(uint32_t format)');
+	SetClipboardData = user32.func('void * __stdcall SetClipboardData(uint32_t format, void *memory)');
+	CreateWindowExW = user32.func('void * __stdcall CreateWindowExW(uint32_t exStyle, str16 className, str16 windowName, uint32_t style, int x, int y, int width, int height, void *parent, void *menu, void *instance, void *param)');
+	DestroyWindow = user32.func('int __stdcall DestroyWindow(void *window)');
+
+	GlobalAlloc = kernel32.func('void * __stdcall GlobalAlloc(uint32_t flags, size_t bytes)');
+	GlobalFree = kernel32.func('void * __stdcall GlobalFree(void *memory)');
+	GlobalLock = kernel32.func('void * __stdcall GlobalLock(void *memory)');
+	GlobalUnlock = kernel32.func('int __stdcall GlobalUnlock(void *memory)');
+	GlobalSize = kernel32.func('size_t __stdcall GlobalSize(void *memory)');
+	RtlMoveMemory = kernel32.func('void __stdcall RtlMoveMemory(void *destination, void *source, size_t length)');
+	// Last, since loadLibraries checks it: if a line above throws, the next call tries again.
+	OpenClipboard = user32.func('int __stdcall OpenClipboard(void *owner)');
+}
 
 /**
  * Returns the id of a registered clipboard format, such as "Mac-XMSS", registering it if needed.
  */
 export function registerFormat(name) {
+	loadLibraries();
 	const id = RegisterClipboardFormatW(name);
 	if (!id) {
 		throw new Error(`Could not register the clipboard format ${name}.`);
@@ -74,6 +89,7 @@ export function registerFormat(name) {
  * Returns true if the clipboard has the format, or Windows can convert another format to it.
  */
 export function hasFormat(id) {
+	loadLibraries();
 	return IsClipboardFormatAvailable(id) !== 0;
 }
 
@@ -129,6 +145,7 @@ export function listFormats() {
 // programs that open it without a window from opening it at the same time, and SetClipboardData
 // needs a window to own the clipboard. Data written stays on the clipboard after the window goes.
 async function useClipboard(errorMessage, action) {
+	loadLibraries();
 	const window = CreateWindowExW(0, 'STATIC', null, 0, 0, 0, 0, 0, null, null, null, null);
 	if (!window) {
 		throw new Error(errorMessage);

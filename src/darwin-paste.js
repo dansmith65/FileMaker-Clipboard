@@ -54,18 +54,23 @@ function constant(library, name) {
 /**
  * Throws if this process can't paste where it should: when it runs in a terminal, as when
  * fmclip-paste is typed in Terminal, since Cmd+V would paste there, and when macOS doesn't allow
- * it to send keystrokes. Hotkey tools run it without a terminal.
+ * it to send keystrokes. Hotkey tools run it without a terminal. The error's code is
+ * FMCLIP_TERMINAL_IN_FRONT or FMCLIP_PASTE_NOT_ALLOWED.
  */
 export function checkCanPaste() {
 	if (process.stdin.isTTY) {
-		throw new Error('fmclip-paste pastes into the window in front, which is its own terminal. Run it from a'
-			+ ' hotkey. To convert in a terminal, use fmclip-convert.');
+		throw codedError('Did not paste: this program runs in a terminal, and Cmd+V would paste'
+			+ ' there. Start it without a terminal.', 'FMCLIP_TERMINAL_IN_FRONT');
 	}
 	if (!isTrusted()) {
-		throw new Error('Could not paste: macOS does not allow the program that ran fmclip-paste to send'
-			+ ' keystrokes. That is your hotkey tool, or with Shortcuts, the app you pressed the hotkey in.'
-			+ ' Switch it on in System Settings > Privacy & Security > Accessibility, then try again.');
+		throw codedError('Did not paste: macOS does not allow the program that started this one to send'
+			+ ' keystrokes. Switch it on in System Settings > Privacy & Security > Accessibility, then try again.',
+		'FMCLIP_PASTE_NOT_ALLOWED');
 	}
+}
+
+function codedError(message, code) {
+	return Object.assign(new Error(message), { code });
 }
 
 /**

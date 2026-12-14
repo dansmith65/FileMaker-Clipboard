@@ -79,26 +79,22 @@ export async function listClipboardFormats() {
 	});
 }
 
+export async function getFMClipboardXML(options = {}) {
+	const indent = indentFromOptions(options);
+	const entry = requireFMFormat(getClipboardInfo());
+	const data = await readClipboard([entry.format]);
+	return fmXml(entry, data, indent);
+}
+
 export async function convertFromFMClipboard(options = {}) {
 	const indent = indentFromOptions(options);
 	const info = getClipboardInfo();
-	const entry = findFMFormat(info);
-	if (!entry) {
-		throw new Error('The clipboard does not contain any FileMaker objects.');
-	}
+	const entry = requireFMFormat(info);
 	const name = entry.format;
 	const pictures = [...PICTURE_FORMATS.keys()].filter((name) => hasFormat(info, name));
 	const data = await readClipboard([name, ...pictures]);
 	const bytes = data.get(name);
-	if (!bytes) {
-		throw new Error(`The FileMaker ${entry.type} data on the clipboard could not be read.`);
-	}
-
-	let xml = decodeFMData(bytes, entry.type);
-	if (indent !== null) {
-		const document = parseXml(xml, `The FileMaker ${entry.type} data on the clipboard`);
-		xml = formatXml(document, indent, NEW_LINE);
-	}
+	const xml = fmXml(entry, data, indent);
 
 	// Keep FileMaker's data and the pictures as they are, and write the XML as the text.
 	await writeClipboard(xml, [[name, bytes], ...keptPictures(pictures, data)]);
@@ -135,6 +131,29 @@ export async function convertToFMClipboard({ xml } = {}) {
 
 function findFMFormat(info) {
 	return FM_FORMATS.find(({ format }) => hasFormat(info, format)) || null;
+}
+
+function requireFMFormat(info) {
+	const entry = findFMFormat(info);
+	if (!entry) {
+		throw new Error('The clipboard does not contain any FileMaker objects.');
+	}
+	return entry;
+}
+
+// The XML in FileMaker's format entry, read into data, a Map from name to Buffer, as readClipboard
+// returns it. It is indented with indent, unless it is null.
+function fmXml(entry, data, indent) {
+	const bytes = data.get(entry.format);
+	if (!bytes) {
+		throw new Error(`The FileMaker ${entry.type} data on the clipboard could not be read.`);
+	}
+	const xml = decodeFMData(bytes, entry.type);
+	if (indent === null) {
+		return xml;
+	}
+	const document = parseXml(xml, `The FileMaker ${entry.type} data on the clipboard`);
+	return formatXml(document, indent, NEW_LINE);
 }
 
 // Whether the clipboard has a format: a pasteboard type, which has a dot in its name, or a
