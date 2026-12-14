@@ -5,10 +5,11 @@
  * FileMaker's object types, and the four-character code of the clipboard format each one is
  * pasted in, in the order the clipboard is searched for them. On Windows the format is "Mac-" and
  * the code; on macOS it is the pasteboard type "CorePasteboardFlavorType 0x" and the code in
- * hex, which AppleScript calls «class code». Themes have no code here: on Windows their format
- * is the bare "Mac-". On macOS, FileMaker Pro 21.1.1 and 26.1.1 copy them as the code XMTH, and
- * FmClipTools uses the pasteboard type dyn.agk8u: darwin-fm-clipboard.js reads both and writes
- * XMTH. Whether FileMaker 21 on Windows uses "Mac-XMTH" hasn't been checked.
+ * hex, which AppleScript calls «class code». Themes have no code here. On Windows, FileMaker Pro
+ * 19 and 20.3 copy them as the bare "Mac-", and 21.1 and 26.1 as "Mac-XMTH":
+ * win32-fm-clipboard.js reads either and writes both. On macOS, FileMaker Pro 21.1.1 and 26.1.1
+ * copy them as the code XMTH, and FmClipTools uses the pasteboard type dyn.agk8u:
+ * darwin-fm-clipboard.js reads both and writes XMTH.
  *
  * A folder (Group) is pasted in the script format, or in the custom function format if it holds
  * custom functions: see objectTypeOf. Group comes last, so those formats are reported as Script

@@ -1,4 +1,4 @@
-# filemaker-clipboard (proof of concept)
+# filemaker-clipboard
 
 A Node.js version of `Convert-FMClip.ps1` from [FileMaker-PowerShell-Clipboard](https://github.com/dansmith65/FileMaker-PowerShell-Clipboard): it converts FileMaker objects on the Windows clipboard to XML text, and XML text back to FileMaker objects. It produces the same text and the same FileMaker data as that project's `Convert-FMClip.ps1`, and has no execution policy to deal with.
 
@@ -113,7 +113,7 @@ On macOS, it pastes with Cmd+V at once, after Shift, Control, Option and Command
 
 On Windows, converting keeps only these formats, and removes everything else, such as HTML, which would no longer match the text:
 
-- FileMaker's formats: `Mac-XMTB`, `Mac-XMFN`, `Mac-XMFD`, `Mac-XML2`, `Mac-XMSS`, `Mac-XMSC`, `Mac-` and `Mac-XMVL`
+- FileMaker's formats: `Mac-XMTB`, `Mac-XMFN`, `Mac-XMFD`, `Mac-XML2`, `Mac-XMSS`, `Mac-XMSC`, `Mac-XMTH`, `Mac-` and `Mac-XMVL`. Themes are `Mac-XMTH` in FileMaker Pro 21.1 and 26.1, and the bare `Mac-` in 19 and 20.3. Converting reads either, and writes a theme as both.
 - `CF_UNICODETEXT`: the text
 - `Mac-FNAM`, `PNG`, `Mac-SIZE` and `Mac-LIST`: for a PNG picture on a layout, FileMaker adds the picture file as it was inserted, its file name, its size, and a list of those formats. Only PNG has been checked: other kinds of picture file may add formats that aren't kept yet.
 - `CF_DIB`: a picture, which FileMaker adds for some objects
@@ -187,6 +187,7 @@ This runs the `fmclip-convert` command through the real clipboard: the data each
 ## Known differences from Convert-FMClip.ps1
 
 - A folder (`<Group>`) of custom functions is written in the custom function format, `Mac-XMFN`, as FmClipTools does. Convert-FMClip.ps1 version 2.1.2 writes every folder in the script format, `Mac-XMSC`. The first object in the XML that isn't a folder decides; a folder with only folders in it uses the script format.
+- Themes are read from `Mac-XMTH`, which FileMaker Pro 21.1 and 26.1 copy them as, or from the bare `Mac-`, which 19 and 20.3 use, and written as both. Convert-FMClip.ps1 version 2.1.2 reads and writes only `Mac-`.
 - FileMaker's data starts with its length in bytes. fmclip-convert reads that many bytes, and drops any zero bytes at the end, which can only be padding. Convert-FMClip.ps1 version 2.1.2 reads every byte after the length. The text is the same unless the data is padded.
 - A `<!DOCTYPE>` is refused. FileMaker never writes one.
 - A few kinds of malformed XML that .NET refuses are accepted: a repeated attribute (the first one is kept), and `<` inside an attribute value.

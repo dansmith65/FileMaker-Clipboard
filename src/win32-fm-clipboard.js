@@ -14,12 +14,19 @@ import {
 	hasFormat, listFormats, readClipboard, registerFormat, writeClipboard,
 } from './win32-clipboard.js';
 
+// Themes have no code in FM_TYPES. FileMaker Pro 19 and 20.3 copy them as the bare format "Mac-",
+// and 21.1 and 26.1 as "Mac-XMTH". This reads either, and writes both, "Mac-XMTH" first, so every
+// version finds one. Convert-FMClip.ps1 2.1.2 reads and writes only "Mac-".
+const THEME_FORMATS = ['Mac-XMTH', 'Mac-'];
+
 /**
  * FileMaker's clipboard formats, and the type of objects each one holds, in the order
- * convertFromFMClipboard looks for them: "Mac-" and the code from FM_TYPES. Themes use the bare
- * format name "Mac-".
+ * convertFromFMClipboard looks for them: "Mac-" and the code from FM_TYPES, or for themes,
+ * "Mac-XMTH", then "Mac-".
  */
-export const FM_FORMATS = Object.freeze(FM_TYPES.map(({ code, type }) => Object.freeze({ format: `Mac-${code}`, type })));
+export const FM_FORMATS = Object.freeze(FM_TYPES.flatMap(({ code, type }) => (code
+	? [{ format: `Mac-${code}`, type }]
+	: THEME_FORMATS.map((format) => ({ format, type })))).map(Object.freeze));
 
 // KEPT FORMATS
 // Besides FileMaker's own formats, converting keeps only these, if they are on the clipboard, and
@@ -127,7 +134,8 @@ export async function convertToFMClipboard({ xml } = {}) {
 	data.writeUInt32LE(bytes.length, 0);
 	bytes.copy(data, 4);
 
-	await writeClipboard([[registerFormat(`Mac-${code}`), data], ...kept]);
+	const formats = code ? [`Mac-${code}`] : THEME_FORMATS;
+	await writeClipboard([...formats.map((format) => [registerFormat(format), data]), ...kept]);
 	return type;
 }
 

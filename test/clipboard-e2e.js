@@ -247,6 +247,26 @@ async function testCommands() {
 		result.status === 0 && !!folderData && fmXml(folderData) === folderXml && (await getData(registerFormat('Mac-XMSC'))) === null,
 		result.stderr);
 
+	// FileMaker Pro 19 and 20.3 copy a theme as "Mac-", and 21.1 and 26.1 as "Mac-XMTH". Convert-FMClip.ps1
+	// knows only "Mac-", so this isn't compared with it.
+	const themeXml = '<fmxmlsnippet type="FMObjectList"><Theme platform="desktop" group="custom" name="T" /></fmxmlsnippet>';
+	const themeIds = { new: registerFormat('Mac-XMTH'), old: registerFormat('Mac-') };
+	for (const [label, id] of Object.entries(themeIds)) {
+		await writeClipboard([[id, fmData(themeXml)]]);
+		result = convertWith({ env: { FMCLIP_PRETTY_PRINT: 'false' } }, '--to-text');
+		const themeText = await getText();
+		check(`to-text reads a theme from ${label === 'new' ? 'Mac-XMTH' : 'Mac-'}`,
+			result.status === 0 && themeText === themeXml, result.stderr || preview(themeText));
+	}
+	await setText(themeXml);
+	result = convert('--to-fm');
+	const themeData = await readClipboard(Object.values(themeIds));
+	check('to-fm writes a theme as Mac-XMTH, then Mac-, with the same data',
+		result.status === 0 && (await formatNames()).slice(0, 2).join() === 'Mac-XMTH,Mac-'
+		&& !!themeData.get(themeIds.new) && fmXml(themeData.get(themeIds.new)) === themeXml
+		&& !!themeData.get(themeIds.old) && themeData.get(themeIds.old).equals(themeData.get(themeIds.new)),
+		result.stderr);
+
 	await setText('Set Variable [ $x ; Value: 1 ]');
 	result = convert();
 	check(`text that isn't XML fails with a message: ${result.stderr.trim()}`,
