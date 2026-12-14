@@ -16,7 +16,7 @@ import {
 
 // Themes have no code in FM_TYPES. FileMaker Pro 19 and 20.3 copy them as the bare format "Mac-",
 // and 21.1 and 26.1 as "Mac-XMTH". This reads either, and writes both, "Mac-XMTH" first, so every
-// version finds one. Convert-FMClip.ps1 2.1.2 reads and writes only "Mac-".
+// version finds one. Convert-FMClip.ps1 does the same since version 2.2.0.
 const THEME_FORMATS = ['Mac-XMTH', 'Mac-'];
 
 /**
@@ -143,7 +143,7 @@ function decodeFMData(bytes, type) {
 	if (bytes.length < 4) {
 		throw new Error(`The FileMaker ${type} data on the clipboard is empty.`);
 	}
-	// Read only the length given, as FileMaker does. Convert-FMClip.ps1 2.1.2 reads every byte after
+	// Read only the length given, as FileMaker does. Convert-FMClip.ps1 2.2.0 reads every byte after
 	// it instead: README.md lists that as a known difference.
 	let length = bytes.readUInt32LE(0);
 	if (length === 0 || length > bytes.length - 4) {

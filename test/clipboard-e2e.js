@@ -237,7 +237,7 @@ async function testCommands() {
 	check('with no option, converts text to FileMaker objects, and prints nothing',
 		result.status === 0 && result.stdout === '' && (await getData(registerFormat('Mac-XMSS'))) !== null, result.stderr);
 
-	// Convert-FMClip.ps1 always writes a folder in the script format, so this isn't compared with it.
+	// Convert-FMClip.ps1 before 2.2.0 always writes a folder in the script format, so this isn't compared with it.
 	const folderXml = '<fmxmlsnippet type="FMObjectList"><Group id="1" name="Folder"><Group id="2" name="Empty" />'
 		+ '<CustomFunction id="3" name="CF"><Calculation><![CDATA[1]]></Calculation></CustomFunction></Group></fmxmlsnippet>';
 	await setText(folderXml);
@@ -248,7 +248,7 @@ async function testCommands() {
 		result.stderr);
 
 	// FileMaker Pro 19 and 20.3 copy a theme as "Mac-", and 21.1 and 26.1 as "Mac-XMTH". Convert-FMClip.ps1
-	// knows only "Mac-", so this isn't compared with it.
+	// before 2.2.0 knows only "Mac-", so this isn't compared with it.
 	const themeXml = '<fmxmlsnippet type="FMObjectList"><Theme platform="desktop" group="custom" name="T" /></fmxmlsnippet>';
 	const themeIds = { new: registerFormat('Mac-XMTH'), old: registerFormat('Mac-') };
 	for (const [label, id] of Object.entries(themeIds)) {

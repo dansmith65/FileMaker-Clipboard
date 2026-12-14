@@ -186,9 +186,10 @@ This runs the `fmclip-convert` command through the real clipboard: the data each
 
 ## Known differences from Convert-FMClip.ps1
 
-- A folder (`<Group>`) of custom functions is written in the custom function format, `Mac-XMFN`, as FmClipTools does. Convert-FMClip.ps1 version 2.1.2 writes every folder in the script format, `Mac-XMSC`. The first object in the XML that isn't a folder decides; a folder with only folders in it uses the script format.
-- Themes are read from `Mac-XMTH`, which FileMaker Pro 21.1 and 26.1 copy them as, or from the bare `Mac-`, which 19 and 20.3 use, and written as both. Convert-FMClip.ps1 version 2.1.2 reads and writes only `Mac-`.
-- FileMaker's data starts with its length in bytes. fmclip-convert reads that many bytes, and drops any zero bytes at the end, which can only be padding. Convert-FMClip.ps1 version 2.1.2 reads every byte after the length. The text is the same unless the data is padded.
+These are differences from Convert-FMClip.ps1 version 2.2.0. Earlier versions also write every folder (`<Group>`) in the script format, `Mac-XMSC`, so a folder of custom functions doesn't paste, and know themes only as the bare `Mac-`, which FileMaker 21.1 and later don't use.
+
+- FileMaker's data starts with its length in bytes. fmclip-convert reads that many bytes, and drops any zero bytes at the end, which can only be padding. Convert-FMClip.ps1 reads every byte after the length. The text is the same unless the data is padded.
+- Converting keeps only the text and the formats FileMaker adds, and removes the rest, such as HTML: see [What stays on the clipboard](#what-stays-on-the-clipboard). Convert-FMClip.ps1 keeps every format except "Clipboard Viewer Ignore".
 - A `<!DOCTYPE>` is refused. FileMaker never writes one.
 - A few kinds of malformed XML that .NET refuses are accepted: a repeated attribute (the first one is kept), and `<` inside an attribute value.
 - Line and position numbers in error messages can differ.
