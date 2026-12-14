@@ -22,11 +22,12 @@ Context that the code, README.md and git history don't hold: the user's rules, f
 - **Never call the paste functions (`fmclip-paste`, `convertFMClipboardAndPaste`, `pasteClipboard`) from a Claude Code shell**: they send Ctrl+V into VS Code.
 - **In checks, turn the error dialog off with the option or `FMCLIP_ERROR_DIALOG`, never through a settings file**: an invalid file falls back to showing the dialog, and real dialogs popped up on the user's screen once.
 - `npm link` and global installs change the user's global npm folder: ask first.
+- **Keep the README concise**: it's for people installing the package, and says what they need to use it. Details go in `docs/`: formats in `clipboard-formats.md`, tests in `testing.md`, the Mac in `macos-testing.md`.
 - No hotkey-tool instructions in the README, except the macOS Shortcuts notes and how to avoid a double error message.
 
 ## Decisions (settled)
 
-- **Kept formats:** text, the formats FileMaker adds, `CF_DIB`, `System.String` (kept as is, never written), and FileMaker's picture formats `Mac-FNAM`, `PNG`, `Mac-SIZE`, `Mac-LIST`. Leave out what Windows synthesizes (CF_TEXT, CF_OEMTEXT, CF_LOCALE, CF_BITMAP, CF_DIBV5, CF_PALETTE). CF_DIBV5 loses nothing: FileMaker's CF_DIB already carries the alpha. Write order: FileMaker's formats, CF_UNICODETEXT, the picture formats in FileMaker's order, CF_DIB, System.String. The list is in `src/fm-clipboard.js` (KEPT FORMATS) and the README.
+- **Kept formats:** text, the formats FileMaker adds, `CF_DIB`, `System.String` (kept as is, never written), and FileMaker's picture formats `Mac-FNAM`, `PNG`, `Mac-SIZE`, `Mac-LIST`. Leave out what Windows synthesizes (CF_TEXT, CF_OEMTEXT, CF_LOCALE, CF_BITMAP, CF_DIBV5, CF_PALETTE). CF_DIBV5 loses nothing: FileMaker's CF_DIB already carries the alpha. Write order: FileMaker's formats, CF_UNICODETEXT, the picture formats in FileMaker's order, CF_DIB, System.String. The list is in `src/fm-clipboard.js` (KEPT FORMATS) and `docs/clipboard-formats.md` ("What converting keeps").
 - **Reading FileMaker's data:** read the 4-byte length N and take N bytes; fall back to everything after the prefix when N is 0 or too big; drop trailing NULs. `Convert-FMClip.ps1` takes every byte after the prefix. This is an approved difference: if the e2e test fails only on padded data, adjust the test, not fmclip.
 - **No XML declaration** in text or FileMaker data, on both platforms. Text line breaks: CRLF on Windows (parity), LF on macOS.
 - **No XMLO**: layouts always go to `Mac-XML2`.

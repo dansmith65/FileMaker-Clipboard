@@ -70,10 +70,17 @@ On Windows, each of the three `Mac-` formats starts with the same 4-byte length 
 
 - `System.String` (Windows): text for .NET programs. FileMaker adds it for some objects. Introduced: not recorded.
 
+## What converting keeps
+
+Converting keeps only the text and the formats in this file, and removes everything else, such as HTML, which would no longer match the text. Converting to text replaces the text with the XML, and keeps the rest. Converting to FileMaker objects replaces any FileMaker objects, and keeps the rest.
+
+- **Windows**, in this order: FileMaker's object formats, `CF_UNICODETEXT` (the text), the picture formats above in FileMaker's order, `CF_DIB`, and `System.String`, which is kept but never written. Windows makes `CF_TEXT`, `CF_OEMTEXT` and `CF_LOCALE` from the text, and `CF_BITMAP`, `CF_DIBV5` and `CF_PALETTE` from `CF_DIB`, so those aren't kept: Windows makes them again.
+- **macOS**, in this order: FileMaker's object format, `public.utf8-plain-text` (the text), the picture formats above, and `public.tiff`. macOS makes the other text and picture formats from these.
+
+`fmclip-convert --formats` shows what converting would do with each format on the clipboard.
+
 ## Sources
 
 - Windows: the notes in [CLAUDE.md](../CLAUDE.md). The theme versions were checked on 2026-12-13.
 - Custom function folders: FileMaker added them in version 22 (the project's owner, 2026-12-13).
 - macOS: the Findings in [macos-testing.md](macos-testing.md). Steps 3 and 5 used FileMaker 21, step 10 used 26.1.1, and step 11 covers themes.
-
-[README.md](../README.md) says which of these formats converting keeps.
