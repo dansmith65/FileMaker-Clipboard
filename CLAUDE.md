@@ -58,5 +58,6 @@ Context that the code, README.md and git history don't hold: the user's rules, f
 
 - **Not reviewed:**
   - Library paste and XML functions: `convertFMClipboardAndPaste`, `pasteClipboard`, `getFMClipboardXML` (names were my choices), with error codes `FMCLIP_TERMINAL_IN_FRONT`, `FMCLIP_PASTE_NOT_ALLOWED` (macOS), `FMCLIP_KEY_HELD` (Windows). Checked with fake clipboard and paste modules on Node 20.19 to 26. Not tested for real: no AutoHotkey hand test (`test/fmclip-paste-test.ahk`), nothing on a Mac.
+  - Library text helpers `getClipboardText` (`''` when there's no text) and `setClipboardText` (replaces the whole clipboard; only `CF_UNICODETEXT` on Windows, no `System.String`; a non-string is a `TypeError`). Not FileMaker-specific, and documented that way. Round trip checked on the real Windows clipboard, Node 20.19 to 26 (line breaks, Unicode, empty text, FileMaker objects removed). Not run on a Mac.
   - No top-level await. Checked: `require` from CommonJS on Node 20.19 to 26. Not checked: an esbuild CommonJS bundle, the e2e test, the Mac.
 - Not tested from the npm package: the Mac, and `fmclip-paste`.

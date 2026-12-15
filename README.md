@@ -79,6 +79,15 @@ const { direction, type } = await convertFMClipboard({ prettyPrint: true });
 
 `options` are `prettyPrint`, `indentChar` and `indentation`. All but `getFMClipboardFormat` are async and throw an `Error` with a message for the user. The functions ignore the settings, and show no dialog. `require()` from CommonJS works on Node.js 20.19 and 22.12 or later.
 
+Two helpers read and write plain text on the clipboard, the same way on Windows and macOS. They have nothing to do with FileMaker:
+
+| Function | What it does |
+| --- | --- |
+| `getClipboardText()` | Returns the clipboard's text, or `''` if there is none |
+| `setClipboardText(text)` | Replaces the whole clipboard with `text`, as it is |
+
+Both are async.
+
 ## Known differences from Convert-FMClip.ps1
 
 Compared with version 2.2.0:

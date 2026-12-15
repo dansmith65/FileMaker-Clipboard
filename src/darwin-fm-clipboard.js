@@ -129,6 +129,18 @@ export async function convertToFMClipboard({ xml } = {}) {
 	return type;
 }
 
+// Plain text, for the helpers that aren't about FileMaker.
+
+export async function getClipboardText() {
+	const data = await readClipboard(['text']);
+	return data.has('text') ? data.get('text').toString('utf8') : '';
+}
+
+// Writes only public.utf8-plain-text: macOS makes the other text types from it when a program asks.
+export async function setClipboardText(text) {
+	await writeClipboard(text, []);
+}
+
 function findFMFormat(info) {
 	return FM_FORMATS.find(({ format }) => hasFormat(info, format)) || null;
 }

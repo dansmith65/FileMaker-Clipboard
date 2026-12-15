@@ -167,3 +167,26 @@ export function convertFromFMClipboard({ prettyPrint = false, indentChar = 'tab'
 export function convertToFMClipboard({ xml } = {}) {
 	return platform.convertToFMClipboard({ xml });
 }
+
+// Clipboard text helpers. These have nothing to do with FileMaker: they read and write plain text
+// on the clipboard, the same way on Windows and macOS.
+
+/**
+ * Returns the text on the clipboard, as a string, or an empty string if there is none. The text
+ * is returned as it is, line breaks included. On Windows, it ends at the first NUL character.
+ */
+export function getClipboardText() {
+	return platform.getClipboardText();
+}
+
+/**
+ * Replaces the clipboard with text, a string, and nothing else: anything else on the clipboard,
+ * FileMaker objects included, is removed. The text is written as it is: line breaks aren't
+ * changed. Throws a TypeError if text isn't a string.
+ */
+export function setClipboardText(text) {
+	if (typeof text !== 'string') {
+		return Promise.reject(new TypeError('setClipboardText needs a string.'));
+	}
+	return platform.setClipboardText(text);
+}

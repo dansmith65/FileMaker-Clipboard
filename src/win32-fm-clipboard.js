@@ -158,6 +158,18 @@ export async function convertToFMClipboard({ xml } = {}) {
 	return type;
 }
 
+// Plain text, for the helpers that aren't about FileMaker.
+
+export async function getClipboardText() {
+	const clipboard = await readClipboard([CF_UNICODETEXT]);
+	return decodeText(clipboard.get(CF_UNICODETEXT));
+}
+
+// Writes only CF_UNICODETEXT: Windows makes CF_TEXT, CF_OEMTEXT and CF_LOCALE from it.
+export async function setClipboardText(text) {
+	await writeClipboard([[CF_UNICODETEXT, encodeText(text)]]);
+}
+
 function decodeFMData(bytes, type) {
 	if (bytes.length < 4) {
 		throw new Error(`The FileMaker ${type} data on the clipboard is empty.`);
